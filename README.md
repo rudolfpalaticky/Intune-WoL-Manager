@@ -41,8 +41,8 @@ A Windows desktop app (PowerShell + WPF) that loads devices with an Ethernet MAC
 ### 2. Start the app
 
 ```powershell
-git clone https://github.com/<your-account>/<your-repo>.git
-cd <your-repo>
+git clone https://github.com/rudolfpalaticky/Intune-WoL-Manager.git
+cd Intune-WoL-Manager
 pwsh -File .\Intune-WoL-Manager.ps1
 ```
 
@@ -110,4 +110,6 @@ Broadcast address, port, batch size and the **Windows only** option are not save
 
 ## License
 
-Copyright (c) 2026 Rudolf Palaticky. All rights reserved.
+Released under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Rudolf Palaticky
