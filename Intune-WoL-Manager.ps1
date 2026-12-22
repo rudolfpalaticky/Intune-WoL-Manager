@@ -38,13 +38,11 @@ $script:Config = [ordered]@{
     DevicesPerBatch         = 10       # 2 requests/device; Graph max is 20
     SecureOn                = ""       # optional SecureOn password, 8 or 12 hex digits
 
-    # Magic packet methods. Defaults: Ethernet MAC, subnet broadcast, UDP port 9.
-    SendEthernetMac         = $true
-    SendWiFiMac             = $false
+    # Magic packet methods. Packets always target the Ethernet MAC.
+    # Defaults: subnet broadcast, UDP port 9.
     SendSubnetBroadcast     = $true
     SendLimitedBroadcast    = $false
     SendUnicastWired        = $false
-    SendUnicastWireless     = $false
     SendPort9               = $true
     SendPort7               = $false
     SendPort0               = $false
@@ -170,7 +168,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="CanUserAddRows" Value="False"/>
       <Setter Property="AutoGenerateColumns" Value="False"/>
       <Setter Property="SelectionMode" Value="Extended"/>
-      <Setter Property="SelectionUnit" Value="FullRow"/>
+      <Setter Property="SelectionUnit" Value="Cell"/>
+      <Setter Property="ClipboardCopyMode" Value="ExcludeHeader"/>
       <Setter Property="IsReadOnly" Value="True"/>
     </Style>
     <Style TargetType="DataGridColumnHeader">
@@ -272,43 +271,30 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
     </Style>
   </Window.Resources>
 
-  <Grid Margin="18">
+  <Grid Margin="12">
     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!-- Header -->
-    <Grid Grid.Row="0" Margin="2,0,2,14">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="Auto"/>
-      </Grid.ColumnDefinitions>
-      <StackPanel>
-        <TextBlock Text="INTUNE WoL MANAGER" FontSize="23" FontWeight="Bold" Foreground="#F9FAFB"/>
-        <TextBlock Text="Microsoft Intune · Certificate authentication · Wake-on-LAN" Foreground="#9CA3AF" Margin="0,3,0,0"/>
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Fill="#FBBF24" Margin="0,0,8,0"/>
-        <TextBlock x:Name="ConnectionText" Text="Not connected" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-      </StackPanel>
-    </Grid>
-
     <!-- Main tabs -->
-    <TabControl Grid.Row="2" Background="#111827" BorderBrush="#374151">
+    <TabControl Grid.Row="0" Background="#111827" BorderBrush="#374151">
       <TabItem Header="Devices">
-        <Grid Margin="10">
+        <Grid Margin="8">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="170"/>
           </Grid.RowDefinitions>
-          <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-            <Grid Width="330">
+          <!-- Single toolbar: search, refresh, device count, selection and wake actions -->
+          <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid Width="260">
               <TextBox x:Name="SearchBox" ToolTip="Search all columns"/>
               <!-- placeholder: shown while empty, clicks pass through to the box -->
               <TextBlock Text="🔍 Search all columns..." Foreground="#9CA3AF" Margin="12,0,0,0"
@@ -325,14 +311,28 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 </TextBlock.Style>
               </TextBlock>
             </Grid>
-            <Button x:Name="RefreshButton" Content="Refresh inventory" Width="160" Margin="10,0,0,0"/>
-          </DockPanel>
-          <TextBlock Grid.Row="1" x:Name="DeviceCountText" Text="No inventory loaded" Foreground="#9CA3AF" Margin="3,0,0,7"/>
-          <DataGrid x:Name="DeviceGrid" Grid.Row="2" AlternationCount="2"
+            <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh inventory" Margin="8,0,0,0"/>
+            <TextBlock x:Name="DeviceCountText" Grid.Column="2" Text="No inventory loaded" Foreground="#9CA3AF"
+                       Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <StackPanel Grid.Column="3" Orientation="Horizontal">
+              <Button x:Name="SelectAllButton" Content="Select all" Margin="0"/>
+              <Button x:Name="ClearSelectionButton" Content="Clear selection" Margin="8,0,0,0"/>
+              <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Margin="8,0,0,0" Background="#047857" BorderBrush="#059669"/>
+              <Button x:Name="CancelButton" Content="Cancel wake" Margin="8,0,0,0" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
+            </StackPanel>
+          </Grid>
+          <DataGrid x:Name="DeviceGrid" Grid.Row="1" AlternationCount="2"
                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                     ScrollViewer.CanContentScroll="True">
+            <DataGrid.ContextMenu>
+              <ContextMenu>
+                <MenuItem x:Name="CopyCellsMenu" Header="Copy" InputGestureText="Ctrl+C"/>
+                <MenuItem x:Name="CopyWithHeadersMenu" Header="Copy with headers"/>
+              </ContextMenu>
+            </DataGrid.ContextMenu>
             <DataGrid.Columns>
-              <DataGridTemplateColumn Header="Select" Width="62" CanUserSort="False">
+              <DataGridTemplateColumn Header="Select" Width="62" CanUserSort="False" ClipboardContentBinding="{Binding Selected}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -352,21 +352,17 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
             </DataGrid.Columns>
           </DataGrid>
-          <DockPanel Grid.Row="3" Margin="0,10,0,0">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-              <Button x:Name="SelectAllButton" Content="Select all"/>
-              <Button x:Name="ClearSelectionButton" Content="Clear selection"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-              <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Background="#047857" BorderBrush="#059669"/>
-              <Button x:Name="CancelButton" Content="Cancel wake" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
-            </StackPanel>
-          </DockPanel>
-          <GroupBox Grid.Row="4" Header="Execution log" Foreground="#CBD5E1" BorderBrush="#475569" Margin="0,8,0,0">
-            <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Background="#0B1220"
-                     FontFamily="Consolas" FontSize="12" BorderThickness="0"/>
-          </GroupBox>
+          <!-- Execution log, framed like the device table -->
+          <Border Grid.Row="2" BorderBrush="#374151" BorderThickness="1" Margin="0,8,0,0">
+            <DockPanel>
+              <Border DockPanel.Dock="Top" Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="0,0,0,2" Padding="8,6">
+                <TextBlock Text="Execution log" Foreground="#CBD5E1" FontWeight="SemiBold"/>
+              </Border>
+              <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                       VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Background="#0B1220"
+                       FontFamily="Consolas" FontSize="12" BorderThickness="0"/>
+            </DockPanel>
+          </Border>
         </Grid>
       </TabItem>
 
@@ -390,14 +386,11 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <Button x:Name="DetectButton" Content="Detect" Margin="8,0,0,0"/>
             </StackPanel>
             <TextBlock Text="Magic packet methods" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0"/>
-            <TextBlock Text="Target MAC addresses" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <CheckBox x:Name="SendEthernetMac" Content="Ethernet MAC"/>
-            <CheckBox x:Name="SendWiFiMac" Content="Wi-Fi MAC"/>
+            <TextBlock Text="Packets are always sent to the Ethernet MAC address of the device." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,2"/>
             <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (the broadcast address above)"/>
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
             <CheckBox x:Name="SendUnicastWired" Content="Unicast to the last wired IP"/>
-            <CheckBox x:Name="SendUnicastWireless" Content="Unicast to the last wireless IP"/>
             <TextBlock Text="UDP ports" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendPort9" Content="Port 9 (default): Discard protocol, the usual Wake-on-LAN port"/>
             <CheckBox x:Name="SendPort7" Content="Port 7: Echo protocol, used by some tools and firewall or relay rules"/>
@@ -422,17 +415,27 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       </TabItem>
     </TabControl>
 
+    <!-- Title and connection status share the line of the tab headers -->
+    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Height="38" Margin="0,0,4,0">
+      <TextBlock Text="INTUNE WoL MANAGER" FontSize="15" FontWeight="Bold" Foreground="#F9FAFB"
+                 VerticalAlignment="Center" Margin="0,0,20,0"/>
+      <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Fill="#FBBF24" Margin="0,0,8,0" VerticalAlignment="Center"/>
+      <TextBlock x:Name="ConnectionText" Text="Not connected" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+    </StackPanel>
+
     <!-- Status footer -->
-    <Grid Grid.Row="3" Margin="3,12,3,0">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <StackPanel>
-        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#9CA3AF"/>
-        <ProgressBar x:Name="BusyProgress" Height="4" Width="260" HorizontalAlignment="Left"
-                     IsIndeterminate="False" Visibility="Collapsed" Margin="0,5,0,0"/>
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Text="Intune WoL Manager · © 2026 Rudolf Palaticky" Foreground="#64748B" VerticalAlignment="Center"/>
-      </StackPanel>
+    <Grid Grid.Row="1" Margin="3,8,3,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="StatusText" Text="Ready" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+      <ProgressBar x:Name="BusyProgress" Grid.Column="1" Height="4" Width="200" VerticalAlignment="Center"
+                   IsIndeterminate="False" Visibility="Collapsed" Margin="12,0,0,0"/>
+      <TextBlock Grid.Column="3" Text="Intune WoL Manager · © 2026 Rudolf Palaticky" Foreground="#64748B" VerticalAlignment="Center"/>
     </Grid>
   </Grid>
 </Window>
@@ -446,8 +449,8 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 $controlNames = @(
     "ConnectionDot","ConnectionText",
     "SearchBox","RefreshButton","DeviceCountText",
-    "DeviceGrid","WakeSelectedButton",
-    "BroadcastBox","SecureOnBox","ResetMethodsButton","SendEthernetMac","SendWiFiMac","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendUnicastWireless","SendPort9","SendPort7","SendPort0",
+    "DeviceGrid","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton",
+    "BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsWindowsOnly","SaveSettingsButton","GenerateCertificateButton",
     "StatusText","BusyProgress","CancelButton","SelectAllButton","ClearSelectionButton","DetectButton"
@@ -522,13 +525,21 @@ $script:SettingsLoadFailed = $false
 # connection values are only written after a successful connection test
 $script:SavedConnection = [ordered]@{}
 
-$script:MethodNames = "SendEthernetMac","SendWiFiMac","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendUnicastWireless","SendPort9","SendPort7","SendPort0"
+$script:MethodNames = "SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0"
 $script:MethodDefaults = @{}
 foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
 
 function Test-SecureOn {
     param([string]$Text)
     return (-not $Text) -or (($Text -replace '[:\-\s]','') -match '^([0-9A-Fa-f]{8}|[0-9A-Fa-f]{12})$')
+}
+
+# Standard notation: AA-BB-CC-DD-EE-FF. Anything that is not 12 hex digits is returned unchanged.
+function Format-MacAddress {
+    param([string]$Mac)
+    $hex = ($Mac -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+    if ($hex.Length -ne 12) { return $Mac }
+    return ($hex -replace '(..)(?!$)','$1-')
 }
 
 function Test-BroadcastAddress {
@@ -556,9 +567,10 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             if ($saved.$name -is [bool]) { $script:Config[$name] = $saved.$name }
         }
         # earlier versions had a single unicast switch
-        if ($saved.SendUnicast -eq $true) {
-            $script:Config.SendUnicastWired = $true
-            $script:Config.SendUnicastWireless = $true
+        if ($saved.SendUnicast -eq $true) { $script:Config.SendUnicastWired = $true }
+        # earlier versions could have only a Wi-Fi destination enabled, which no longer exists
+        if (-not ($script:Config.SendSubnetBroadcast -or $script:Config.SendLimitedBroadcast -or $script:Config.SendUnicastWired)) {
+            $script:Config.SendSubnetBroadcast = $true
         }
         if ($saved.WindowsOnly -is [bool]) { $script:Config.WindowsOnly = $saved.WindowsOnly }
         $script:SettingsLoadMessage = "Saved settings loaded."
@@ -673,9 +685,10 @@ function Refresh-GridFilter {
             foreach ($name in "DeviceName","PrimaryUser","EthernetMAC","WiFiMAC","WiredIP","WirelessIP","Model","OperatingSystem","OSVersion","LastCheckIn") {
                 if ("$($item.$name)".IndexOf($term, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
             }
-            # also accept a MAC typed as AA:BB:CC or AA-BB-CC
-            if ($term -match '^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{0,2})+$') {
-                return "$($item.EthernetMAC) $($item.WiFiMAC)" -like "*$($term -replace '[:-]','')*"
+            # also accept a MAC typed without separators or as AA:BB:CC
+            $hex = $term -replace '[:\-\s]',''
+            if ($hex -match '^[0-9A-Fa-f]{2,12}$') {
+                return ("$($item.EthernetMAC)|$($item.WiFiMAC)" -replace '-','') -like "*$hex*"
             }
             return $false
         }.GetNewClosure()
@@ -736,6 +749,30 @@ function Update-ColumnWidths {
     }
 }
 
+# Copies the selected cells as tab-separated text (pastes into Excel as columns).
+function Copy-GridCells {
+    param([switch]$WithHeaders)
+
+    if ($DeviceGrid.SelectedCells.Count -eq 0) { return }
+    try {
+        $DeviceGrid.ClipboardCopyMode = if ($WithHeaders) { "IncludeHeader" } else { "ExcludeHeader" }
+        [System.Windows.Input.ApplicationCommands]::Copy.Execute($null, $DeviceGrid)
+    }
+    catch {
+        Add-Log "Copy failed: $($_.Exception.Message)" "WARN"
+        return
+    }
+    finally {
+        $DeviceGrid.ClipboardCopyMode = "ExcludeHeader"
+    }
+    # drop the trailing line break, so a single value pastes cleanly into a text field
+    try {
+        $text = [System.Windows.Clipboard]::GetText()
+        if ($text) { [System.Windows.Clipboard]::SetText(($text -replace '[\r\n]+$','')) }
+    }
+    catch {}
+}
+
 function Get-SelectedDevices {
     return @($script:Inventory | Where-Object { $_.Selected -and ($_.EthernetMAC -or $_.WiFiMAC) })
 }
@@ -769,6 +806,10 @@ function Import-InventoryCache {
 
         foreach ($item in @($cache.Devices | Where-Object { $_.EthernetMAC -or $_.WiFiMAC })) {
             $item | Add-Member -NotePropertyName Selected -NotePropertyValue $false -Force
+            # inventories saved by earlier versions hold MAC addresses without dashes
+            foreach ($name in "EthernetMAC","WiFiMAC") {
+                $item | Add-Member -NotePropertyName $name -NotePropertyValue (Format-MacAddress "$($item.$name)") -Force
+            }
             $item.PrimaryUser = "$($item.PrimaryUser)" -replace '[^;<>]*<([^<>]*)>', '$1'
             $script:Inventory.Add($item)
         }
@@ -999,7 +1040,8 @@ $script:InventoryWorkerCode = {
 
                 $ethernet, $wifi = foreach ($raw in $detail.ethernetMacAddress, $d.wiFiMacAddress) {
                     $hex = ([string]$raw -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
-                    if ($hex.Length -eq 12 -and $hex -notin '000000000000','FFFFFFFFFFFF') { $hex } else { "" }
+                    # standard notation: AA-BB-CC-DD-EE-FF
+                    if ($hex.Length -eq 12 -and $hex -notin '000000000000','FFFFFFFFFFFF') { $hex -replace '(..)(?!$)','$1-' } else { "" }
                 }
 
                 # last addresses Intune recorded; ipAddressV4 is the Wi-Fi address on Windows
@@ -1134,17 +1176,14 @@ $script:WakeWorkerCode = {
         $rejected = 0
         $udp = $null
         try {
-            $macList = @(@(
-                if ($cfg.SendEthernetMac) { $d.EthernetMAC }
-                if ($cfg.SendWiFiMac) { $d.WiFiMAC }
-            ) | Where-Object { $_ } | Select-Object -Unique)
+            # only the Ethernet MAC is targeted
+            $macList = @($d.EthernetMAC | Where-Object { $_ })
             $packets = @(foreach ($mac in $macList) { New-MagicPackets -Mac $mac -SecureOn $cfg.SecureOn })
 
             $targets = @(@(
                 if ($cfg.SendSubnetBroadcast) { $cfg.BroadcastAddress }
                 if ($cfg.SendLimitedBroadcast) { "255.255.255.255" }
                 if ($cfg.SendUnicastWired) { "$($d.WiredIP)" -split ',\s*' }
-                if ($cfg.SendUnicastWireless) { "$($d.WirelessIP)" -split ',\s*' }
             ) | Where-Object { $_ } | Select-Object -Unique)
             $endpoints = @(foreach ($target in $targets) {
                 $address = $null
@@ -1174,9 +1213,9 @@ $script:WakeWorkerCode = {
             Start-Sleep -Milliseconds 100
 
             $packetStatus = if ($cancel.Requested) { "Cancelled after $sent packets" }
-                elseif ($macList.Count -eq 0) { "Skipped: no MAC of an enabled type" }
+                elseif ($macList.Count -eq 0) { "Skipped: no Ethernet MAC" }
                 elseif ($sent -eq 0) { "Failed: nothing sent" }
-                else { "Sent $sent packets to $($macList.Count) MAC address(es)" }
+                else { "Sent $sent packets to $($macList[0])" }
             if ($rejected -gt 0) { $errorMessage = "($rejected refused by the system: $errorMessage)" }
         }
         catch {
@@ -1302,11 +1341,8 @@ $SettingsWindowsOnly.Add_Click({
 
 function Read-MethodOptions {
     foreach ($name in $script:MethodNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
-    if (-not ($script:Config.SendEthernetMac -or $script:Config.SendWiFiMac)) {
-        throw "Enable at least one target MAC address type."
-    }
     if (-not ($script:Config.SendSubnetBroadcast -or $script:Config.SendLimitedBroadcast -or
-        $script:Config.SendUnicastWired -or $script:Config.SendUnicastWireless)) {
+        $script:Config.SendUnicastWired)) {
         throw "Enable at least one packet destination."
     }
     if (-not ($script:Config.SendPort9 -or $script:Config.SendPort7 -or $script:Config.SendPort0)) {
@@ -1395,6 +1431,35 @@ $ClearSelectionButton.Add_Click({
 })
 
 $WakeSelectedButton.Add_Click({ Invoke-WakeSelection -Devices @(Get-SelectedDevices) })
+
+# Copy: Ctrl+C or the right-click menu. Click a cell, drag or Shift/Ctrl+click for a range, Ctrl+A for all.
+$DeviceGrid.Add_PreviewKeyDown({
+    param($source, $e)
+    if ($e.Key -eq [System.Windows.Input.Key]::C -and
+        [System.Windows.Input.Keyboard]::Modifiers -eq [System.Windows.Input.ModifierKeys]::Control) {
+        Copy-GridCells
+        $e.Handled = $true
+    }
+})
+
+# A right-click on a cell outside the selection selects that cell first.
+$DeviceGrid.Add_PreviewMouseRightButtonDown({
+    param($source, $e)
+    $node = $e.OriginalSource
+    while ($node -and $node -isnot [System.Windows.Controls.DataGridCell]) {
+        $node = if ($node -is [System.Windows.Media.Visual]) { [System.Windows.Media.VisualTreeHelper]::GetParent($node) }
+            else { [System.Windows.LogicalTreeHelper]::GetParent($node) }
+    }
+    if ($node -and -not $node.IsSelected) {
+        $cell = [System.Windows.Controls.DataGridCellInfo]::new($node)
+        $DeviceGrid.UnselectAllCells()
+        $DeviceGrid.CurrentCell = $cell
+        $DeviceGrid.SelectedCells.Add($cell)
+    }
+})
+
+$CopyCellsMenu.Add_Click({ Copy-GridCells })
+$CopyWithHeadersMenu.Add_Click({ Copy-GridCells -WithHeaders })
 
 
 # ============================== START ==============================

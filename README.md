@@ -8,9 +8,12 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 
 - Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
 - Device list with hostname, primary user (UPN), Ethernet MAC, Wi-Fi MAC, wired IP, wireless IP, model, OS, OS version and last check-in
+- MAC addresses shown in standard notation with dashes (`AA-BB-CC-DD-EE-FF`)
 - Search across all data columns, and sortable columns
+- Copy any cell, range of cells or the whole table to the clipboard
+- Compact layout that gives most of the window to the device table, with the execution log below it
 - Wake selected devices, with confirmation and cancel
-- Built-in magic packet with selectable methods, and no external tool
+- Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
 - Automatic broadcast address detection
 - Settings and last inventory saved between restarts
 - Connection test on startup and when applying settings
@@ -61,26 +64,48 @@ Enter the tenant ID, client ID and certificate thumbprint, then click **Apply se
 
 ## Usage
 
+All actions are on the toolbar above the device table.
+
 1. Click **Refresh inventory**.
 2. Tick devices, or click **Select all** (ticks only the rows currently shown).
 3. Click **Wake selected** and confirm.
 
 **Cancel wake** stops further packets. Packets already sent cannot be recalled.
 
+The connection status is shown at the top right, next to the tabs. The execution log is below the device table.
+
 A "Sent" entry in the log means the packets left your computer. It does not confirm that the device woke up.
+
+### Search
+
+Type in the search box to filter on any column. A MAC address can be typed with dashes, with colons or without separators.
+
+### Copy
+
+| Action | How |
+|---|---|
+| Select one value | Click the cell |
+| Select a range | Drag, or use Shift+click and Ctrl+click |
+| Select the whole table | Ctrl+A |
+| Copy | Ctrl+C, or right-click > **Copy** |
+| Copy with column names | Right-click > **Copy with headers** |
+
+Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened.
 
 ## Magic packet methods
 
-Choose the methods on the **Settings** tab. One packet is sent for every enabled combination.
+Packets are always sent to the Ethernet MAC address of the device. Choose the destinations and ports on the **Settings** tab. One packet is sent for every enabled combination.
 
 | Item | Enabled by default | Optional |
 |---|---|---|
-| MAC address | Ethernet | Wi-Fi |
-| Destination | Subnet broadcast address | `255.255.255.255`, unicast to the wired IP, unicast to the wireless IP |
+| MAC address | Ethernet (always) | None |
+| Destination | Subnet broadcast address | `255.255.255.255`, unicast to the wired IP |
 | UDP port | 9 | 7, 0 |
 | Payload | Standard (102 bytes) | SecureOn, added when a password is set |
 
 Raw Ethernet frames (EtherType `0x0842`) are not sent, because they need a packet capture driver on Windows.
+
+There are no Wi-Fi options. The **Wi-Fi MAC** and **Wireless IP** columns are for information only. A selected device that has no Ethernet MAC is skipped and reported in the log.
 
 ## Network and device requirements for Wake-on-LAN
 
@@ -99,6 +124,8 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 | `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option |
 | `inventory.json` | Last inventory, including user names and MAC addresses |
 
+Wi-Fi options saved by an earlier version are ignored. The saved inventory from an earlier version is shown with dashes in the MAC addresses the next time it is loaded.
+
 Network and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods and detects the broadcast address. After that it uses the saved values, so click **Detect** if you move to another network.
 
 ## Troubleshooting
@@ -108,6 +135,7 @@ Network and inventory options are saved when you click **Apply settings** and wh
 | Connection failed | Tenant and client ID, uploaded certificate, admin consent. A new certificate can take a few minutes to work. |
 | Primary user error 403 | `User.Read.All` added as **Application** permission with admin consent, then restart the app. |
 | A device is missing | It needs an Ethernet or Wi-Fi MAC in Intune. **Windows only** is enabled by default. |
+| Device is skipped: no Ethernet MAC | Intune has only a Wi-Fi MAC for it. Packets are sent to Ethernet MAC addresses only. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
 | Wrong broadcast address | Click **Detect** or enter it manually. |
 
@@ -116,7 +144,7 @@ Network and inventory options are saved when you click **Apply settings** and wh
 - Uses the Microsoft Graph `beta` endpoint, which can change without notice.
 - Intune provides at most one Ethernet and one Wi-Fi MAC per device here, so docks, USB adapters and second network ports may be missing.
 - **Wired IP** and **Wireless IP** are what Intune last recorded. They can be empty or out of date.
-- Waking over Wi-Fi usually does not work with magic packets.
+- Magic packets are sent to Ethernet MAC addresses only. Waking over Wi-Fi is not supported.
 - Inventory is only as current as the last refresh and device check-in.
 
 ## Security
