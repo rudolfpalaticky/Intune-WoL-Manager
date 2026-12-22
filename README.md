@@ -2,7 +2,7 @@
 
 A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet and Wi-Fi MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
 
-![Intune WoL Manager device list](docs/screenshot.png)
+![Intune WoL Manager device list](docs/screenshotr.png)
 
 ## Features
 
