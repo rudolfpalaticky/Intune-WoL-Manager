@@ -151,13 +151,74 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
     </Style>
     <Style TargetType="DataGridRow">
       <Setter Property="Background" Value="#172033"/>
-      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="MinHeight" Value="36"/>
       <Style.Triggers>
         <Trigger Property="AlternationIndex" Value="1">
           <Setter Property="Background" Value="#1D2940"/>
         </Trigger>
         <Trigger Property="IsMouseOver" Value="True">
           <Setter Property="Background" Value="#2A3A58"/>
+        </Trigger>
+        <!-- ticked rows get a green tint (Tag is set in code); the green bar is in the Select cell -->
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Ticked">
+          <Setter Property="Background" Value="#14432F"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Large tick box for the device table -->
+    <Style x:Key="GridCheck" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Box" Width="22" Height="22" CornerRadius="5" Background="#0F172A"
+                    BorderBrush="#64748B" BorderThickness="2">
+              <Grid>
+                <Path x:Name="Tick" Data="M 3.5,9 L 7.5,13 L 14.5,5" Stroke="#FFFFFF" StrokeThickness="2.6"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
+                <Rectangle x:Name="Dash" Width="10" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFFFFF"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#38BDF8"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="#10B981"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="#34D399"/>
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="{x:Null}">
+                <Setter TargetName="Box" Property="Background" Value="#0E7490"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="#38BDF8"/>
+                <Setter TargetName="Dash" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Status dot: grey ring = not checked, green = reachable, red = not reachable -->
+    <Style x:Key="StatusDot" TargetType="Ellipse">
+      <Setter Property="Width" Value="12"/>
+      <Setter Property="Height" Value="12"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Fill" Value="Transparent"/>
+      <Setter Property="Stroke" Value="#475569"/>
+      <Setter Property="StrokeThickness" Value="1.5"/>
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="Yes">
+          <Setter Property="Fill" Value="#34D399"/>
+          <Setter Property="Stroke" Value="#34D399"/>
+        </Trigger>
+        <Trigger Property="Tag" Value="No">
+          <Setter Property="Fill" Value="#F87171"/>
+          <Setter Property="Stroke" Value="#F87171"/>
         </Trigger>
       </Style.Triggers>
     </Style>
@@ -352,7 +413,11 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <StackPanel Grid.Column="3" Orientation="Horizontal">
               <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Margin="0" Background="#047857" BorderBrush="#059669"/>
-              <Button x:Name="CancelButton" Content="Cancel wake" Margin="8,0,0,0" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
+              <Button x:Name="PingButton" Content="Ping check" Margin="8,0,0,0"
+                      ToolTip="Ping the ticked devices by hostname, then by the wired IP from Intune"/>
+              <Button x:Name="WinRMButton" Content="WinRM check" Margin="8,0,0,0"
+                      ToolTip="Test whether the WinRM port (5985 or 5986) of the ticked devices accepts connections"/>
+              <Button x:Name="CancelButton" Content="Cancel" Margin="8,0,0,0" ToolTip="Cancel the running operation" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
             </StackPanel>
           </Grid>
           <DataGrid x:Name="DeviceGrid" Grid.Row="1" AlternationCount="2"
@@ -368,17 +433,47 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <DataGridTemplateColumn Width="62" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
                 <!-- header checkbox: ticks all rows currently shown, or clears every tick -->
                 <DataGridTemplateColumn.Header>
-                  <CheckBox x:Name="SelectAllBox" Margin="15,0,0,0" Cursor="Arrow"
+                  <CheckBox x:Name="SelectAllBox" Style="{StaticResource GridCheck}" Margin="12,0,0,0"
                             ToolTip="Select all devices shown, or clear the selection"/>
                 </DataGridTemplateColumn.Header>
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                              HorizontalAlignment="Center"/>
+                    <Grid>
+                      <!-- green bar at the left edge of a ticked row -->
+                      <Rectangle x:Name="RowBar" Width="4" Margin="-8,-5,0,-5" HorizontalAlignment="Left"
+                                 Fill="#34D399" Visibility="Collapsed"/>
+                      <CheckBox x:Name="RowTick" IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource GridCheck}"/>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                      <Trigger SourceName="RowTick" Property="IsChecked" Value="True">
+                        <Setter TargetName="RowBar" Property="Visibility" Value="Visible"/>
+                      </Trigger>
+                    </DataTemplate.Triggers>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <DataGridTextColumn Header="Hostname" Binding="{Binding DeviceName}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellHost}"/>
+              <DataGridTemplateColumn Header="Ping" Width="64" CanUserResize="False" SortMemberPath="PingState"
+                                      ClipboardContentBinding="{Binding PingState}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Background="Transparent" ToolTip="{Binding PingInfo}">
+                      <Ellipse Style="{StaticResource StatusDot}" Tag="{Binding PingState}"/>
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="WinRM" Width="78" CanUserResize="False" SortMemberPath="WinRMState"
+                                      ClipboardContentBinding="{Binding WinRMState}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Background="Transparent" ToolTip="{Binding WinRMInfo}">
+                      <Ellipse Style="{StaticResource StatusDot}" Tag="{Binding WinRMState}"/>
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
               <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
               <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
               <DataGridTextColumn Header="Wired IP" Binding="{Binding WiredIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
@@ -437,9 +532,17 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <RadioButton x:Name="Hash384" GroupName="CertificateHash" Content="SHA-384"/>
               <RadioButton x:Name="Hash512" GroupName="CertificateHash" Content="SHA-512"/>
             </StackPanel>
+            <TextBlock Text="Validity" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <StackPanel Orientation="Horizontal">
+              <TextBox x:Name="ValidityBox" Text="2" Width="70" Margin="0,0,10,0"/>
+              <RadioButton x:Name="ValidityYears" GroupName="CertificateValidity" Content="years" IsChecked="True"/>
+              <RadioButton x:Name="ValidityMonths" GroupName="CertificateValidity" Content="months"/>
+              <RadioButton x:Name="ValidityDays" GroupName="CertificateValidity" Content="days"/>
+            </StackPanel>
             <TextBlock Text="Private key" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="ExportableKeyBox" Content="Exportable private key"/>
-            <TextBlock Text="Generate certificate creates a 2-year self-signed RSA certificate in CurrentUser\My and saves only the public .cer file for upload to the Entra app registration. These options apply to the next certificate you generate. Microsoft Entra ID accepts RSA certificates only and recommends 2048-bit; larger keys take longer to generate. Leave the private key non-exportable unless the certificate must be moved to another computer: an exportable key can be copied out of this user profile together with the certificate." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,10"/>
+            <TextBlock Text="Microsoft Entra ID limitations: only RSA certificates are accepted. No fixed maximum validity is documented, but a tenant application policy (Restrict max certificate lifetime, off by default) can refuse a certificate that is valid for longer than it allows. Microsoft recommends a maximum of 180 days." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,4"/>
+            <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My)." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Network adapter" Foreground="#9CA3AF"/>
@@ -464,7 +567,6 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                       ToolTip="Reload the adapter list and fill in the broadcast address of the selected adapter"/>
             </StackPanel>
             <TextBlock Text="Magic packet methods" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0"/>
-            <TextBlock Text="Packets are always sent to the Ethernet MAC address of the device." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,2"/>
             <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (the broadcast address above)"/>
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
@@ -539,10 +641,10 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 $controlNames = @(
     "ConnectionDot","ConnectionText",
     "SearchBox","RefreshButton","DeviceCountText",
-    "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","LogRow",
+    "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","PingButton","WinRMButton","LogRow",
     "AdapterList","BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
-    "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
+    "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
     "StatusText","BusyProgress","CancelButton","DetectButton"
 )
 
@@ -847,10 +949,13 @@ function Set-Busy {
     param([bool]$Busy, [string]$Message = "")
     $RefreshButton.IsEnabled = -not $Busy
     $WakeSelectedButton.IsEnabled = -not $Busy
+    $PingButton.IsEnabled = -not $Busy
+    $WinRMButton.IsEnabled = -not $Busy
     $SaveSettingsButton.IsEnabled = -not $Busy
     $BusyProgress.Visibility = if ($Busy) { "Visible" } else { "Collapsed" }
     $BusyProgress.IsIndeterminate = $Busy
-    if (-not $Busy) { $CancelButton.IsEnabled = $false }
+    # one Cancel button for every operation
+    $CancelButton.IsEnabled = $Busy
     if ($Message) { $StatusText.Text = $Message }
 }
 
@@ -900,6 +1005,10 @@ function Update-SearchIndex {
         $texts[$row] = @(foreach ($name in $script:SearchColumns) { "$($item.$name)" }) -join "`n"
         $macs[$row] = "$($item.EthernetMAC)" -replace '-',''
         $item | Add-Member -NotePropertyName RowId -NotePropertyValue $row -Force
+        # reachability is not kept between inventories
+        $item | Add-Member -Force -NotePropertyMembers @{
+            PingState = ""; PingInfo = "Not checked"; WinRMState = ""; WinRMInfo = "Not checked"
+        }
         $row++
     }
     $script:SearchTexts = $texts
@@ -1028,6 +1137,8 @@ function Update-ColumnWidths {
     $last = $DeviceGrid.Columns.Count - 1
     for ($index = 1; $index -le $last; $index++) {
         $column = $DeviceGrid.Columns[$index]
+        # the Ping and WinRM dot columns have a fixed width
+        if ($column -isnot [System.Windows.Controls.DataGridTextColumn]) { continue }
         $name = $column.Binding.Path.Path
 
         # header needs extra room for the sort arrow
@@ -1086,7 +1197,7 @@ function Save-InventoryCache {
         [ordered]@{
             TenantId = $script:Config.TenantId
             SavedAt  = (Get-Date).ToString("o")
-            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, RowId, WiFiMAC, WirelessIP)
+            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, RowId, PingState, PingInfo, WinRMState, WinRMInfo, WiFiMAC, WirelessIP)
         } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temp -Encoding utf8
         Move-Item -LiteralPath $temp -Destination $script:CachePath -Force
     }
@@ -1134,6 +1245,7 @@ function Start-Worker {
         return
     }
 
+    $script:CancelRequested = $false
     Set-Busy $true "Running $Kind..."
     Add-Log "Starting $Kind."
 
@@ -1150,6 +1262,9 @@ function Start-Worker {
 
 $script:WorkerTimer.Add_Tick({
 
+    # reachability results are shown while the check is still running
+    if ($script:WorkerKind -in "Ping check","WinRM check") { Receive-CheckResults }
+
     if (-not $script:WorkerHandle -or -not $script:WorkerHandle.IsCompleted) {
         return
     }
@@ -1158,6 +1273,8 @@ $script:WorkerTimer.Add_Tick({
 
     try {
         $output = @($script:Worker.EndInvoke($script:WorkerHandle))
+        # a stopped inventory or connection test must not be treated as a result
+        if ($script:CancelRequested -and $script:WorkerKind -in "Inventory","ConnectionTest") { throw "Cancelled." }
         $errors = @($script:Worker.Streams.Error)
 
         foreach ($warning in $script:Worker.Streams.Warning) { Add-Log $warning.Message "WARN" }
@@ -1190,6 +1307,14 @@ $script:WorkerTimer.Add_Tick({
             }
         }
 
+        elseif ($script:WorkerKind -in "Ping check","WinRM check") {
+            Receive-CheckResults
+            $summary = "$($script:WorkerKind): $($script:CheckReachable) of $($script:CheckDone) checked devices reachable."
+            if ($script:CheckDone -lt $script:CheckTotal) {
+                Add-Log "$summary Cancelled before $($script:CheckTotal - $script:CheckDone) devices were checked." "WARN"
+            }
+            else { Add-Log $summary "SUCCESS" }
+        }
         elseif ($script:WorkerKind -eq "ConnectionTest") {
             $test = $output | Where-Object { $_ -and $_.PSObject.Properties["Success"] } | Select-Object -Last 1
             if ($test -and $test.Success) {
@@ -1229,14 +1354,24 @@ $script:WorkerTimer.Add_Tick({
         $StatusText.Text = "Ready"
     }
     catch {
-        Add-Log "Worker failed: $($_.Exception.Message)" "ERROR"
-        $StatusText.Text = "Operation failed"
+        if ($script:CancelRequested) {
+            Add-Log "$($script:WorkerKind) cancelled." "WARN"
+            if ($script:WorkerKind -eq "ConnectionTest") {
+                Set-ConnectionStatus "Not verified" "#FBBF24"
+                $script:StartupTest = $false
+            }
+        }
+        else {
+            Add-Log "Worker failed: $($_.Exception.Message)" "ERROR"
+            $StatusText.Text = "Operation failed"
+        }
     }
     finally {
         if ($script:Worker) { $script:Worker.Dispose() }
         $script:Worker = $null
         $script:WorkerHandle = $null
         $script:WorkerKind = $null
+        $script:CancelRequested = $false
         Set-Busy $false "Ready"
     }
 })
@@ -1545,6 +1680,156 @@ $script:WakeWorkerCode = {
     return $results.ToArray()
 }
 
+# ============================== REACHABILITY CHECKS ==============================
+
+# Ping: ICMP echo. WinRM: a TCP connection to port 5985 (HTTP) or 5986 (HTTPS); it does not sign in.
+# Each device is tried by hostname first, then by the wired IP addresses from Intune.
+# Results are put on a queue, so the table is updated while the check is still running.
+$script:CheckWorkerCode = {
+    param($kind, $devices, $cancel, $queue)
+
+    $timeout = 2000
+    $entries = foreach ($d in $devices) {
+        $targets = @(@("$($d.DeviceName)") + @("$($d.WiredIP)" -split ',\s*') | Where-Object { $_ } | Select-Object -Unique)
+        $candidates = @(foreach ($target in $targets) {
+            if ($kind -eq "WinRM") { foreach ($port in 5985, 5986) { @{ Target = $target; Port = $port } } }
+            else { @{ Target = $target; Port = 0 } }
+        })
+        @{ Device = $d; Candidates = $candidates; Next = 0; Done = $false; Detail = ""; Tried = "$($targets -join ', ')" }
+    }
+    $entries = @($entries)
+
+    for ($offset = 0; $offset -lt $entries.Count -and -not $cancel.Requested; $offset += 40) {
+        $chunk = @($entries | Select-Object -Skip $offset -First 40)
+
+        # one attempt per device and round, all devices of the chunk at the same time
+        while (-not $cancel.Requested) {
+            $active = @($chunk | Where-Object { -not $_.Done -and $_.Next -lt $_.Candidates.Count })
+            if ($active.Count -eq 0) { break }
+
+            $jobs = @(foreach ($entry in $active) {
+                $candidate = $entry.Candidates[$entry.Next]
+                $entry.Next++
+                $job = @{ Entry = $entry; Candidate = $candidate; Task = $null; Client = $null }
+                try {
+                    if ($kind -eq "WinRM") {
+                        $job.Client = [System.Net.Sockets.TcpClient]::new()
+                        $job.Task = $job.Client.ConnectAsync([string]$candidate.Target, [int]$candidate.Port)
+                    }
+                    else {
+                        $job.Client = [System.Net.NetworkInformation.Ping]::new()
+                        $job.Task = $job.Client.SendPingAsync([string]$candidate.Target, [int]$timeout)
+                    }
+                }
+                catch {}
+                $job
+            })
+
+            $tasks = [System.Threading.Tasks.Task[]]@($jobs | Where-Object { $_.Task } | ForEach-Object { $_.Task })
+            if ($tasks.Count -gt 0) {
+                # failed attempts (unknown name, refused connection) end up here; they are read per task below
+                try { [void][System.Threading.Tasks.Task]::WaitAll($tasks, $timeout + 500) } catch {}
+            }
+
+            foreach ($job in $jobs) {
+                try {
+                    if ($job.Task -and $job.Task.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
+                        if ($kind -eq "WinRM") {
+                            if ($job.Client.Connected) {
+                                $job.Entry.Done = $true
+                                $job.Entry.Detail = "port $($job.Candidate.Port) open on $($job.Candidate.Target)"
+                            }
+                        }
+                        else {
+                            $reply = $job.Task.Result
+                            if ($reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {
+                                $job.Entry.Done = $true
+                                $job.Entry.Detail = "reply from $($reply.Address) in $($reply.RoundtripTime) ms"
+                            }
+                        }
+                    }
+                }
+                catch {}
+                finally {
+                    if ($job.Client) { try { $job.Client.Dispose() } catch {} }
+                }
+            }
+        }
+
+        foreach ($entry in $chunk) {
+            # after a cancel, devices that were not fully tried are left as they were
+            if (-not $entry.Done -and $entry.Next -lt $entry.Candidates.Count) { continue }
+            $detail = if ($entry.Done) { $entry.Detail }
+                elseif ($kind -eq "WinRM") { "ports 5985 and 5986 not reachable (tried $($entry.Tried))" }
+                else { "no reply (tried $($entry.Tried))" }
+            $queue.Enqueue([PSCustomObject]@{
+                RowId = $entry.Device.RowId
+                DeviceName = $entry.Device.DeviceName
+                Reachable = [bool]$entry.Done
+                Detail = $detail
+            })
+        }
+    }
+}
+
+$script:CheckQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+$script:CheckTotal = 0
+$script:CheckDone = 0
+$script:CheckReachable = 0
+$script:CancelRequested = $false
+
+# Shows the results that have arrived so far as dots in the Ping or WinRM column.
+function Receive-CheckResults {
+    $isPing = $script:WorkerKind -eq "Ping check"
+    $label = if ($isPing) { "Ping" } else { "WinRM" }
+    $time = Get-Date -Format "HH:mm"
+    $changed = $false
+    $result = $null
+    while ($script:CheckQueue.TryDequeue([ref]$result)) {
+        $row = [int]$result.RowId
+        if ($row -lt 0 -or $row -ge $script:Inventory.Count) { continue }
+        $item = $script:Inventory[$row]
+        $state = if ($result.Reachable) { "Yes" } else { "No" }
+        $info = "$label at ${time}: $($result.Detail)"
+        if ($isPing) { $item.PingState = $state; $item.PingInfo = $info }
+        else { $item.WinRMState = $state; $item.WinRMInfo = $info }
+
+        $script:CheckDone++
+        if ($result.Reachable) { $script:CheckReachable++ }
+        Add-Log "$($result.DeviceName): $label $($result.Detail)"
+        $changed = $true
+    }
+    if ($changed) {
+        $DeviceGrid.Items.Refresh()
+        $StatusText.Text = "$($script:WorkerKind): $($script:CheckDone) of $($script:CheckTotal) checked, $($script:CheckReachable) reachable"
+    }
+}
+
+function Invoke-DeviceCheck {
+    param([ValidateSet("Ping","WinRM")][string]$Kind)
+
+    $devices = @(Get-SelectedDevices)
+    if ($devices.Count -eq 0) {
+        [System.Windows.MessageBox]::Show("Tick at least one device first.","No devices selected") | Out-Null
+        return
+    }
+    if ($script:Worker) {
+        Add-Log "Another operation is already running." "WARN"
+        return
+    }
+
+    # plain copies, so the background check never touches the objects shown in the table
+    $list = @(foreach ($d in $devices) {
+        [PSCustomObject]@{ RowId = [int]$d.RowId; DeviceName = "$($d.DeviceName)"; WiredIP = "$($d.WiredIP)" }
+    })
+    $script:CheckQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+    $script:CheckTotal = $list.Count
+    $script:CheckDone = 0
+    $script:CheckReachable = 0
+    $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
+    Start-Worker -Kind "$Kind check" -Code $script:CheckWorkerCode -Arguments @($Kind, $list, $script:CancelState, $script:CheckQueue)
+}
+
 # ============================== EVENTS ==============================
 
 # restart the short delay on every key press; the search itself runs in the background
@@ -1563,6 +1848,18 @@ $RefreshButton.Add_Click({
 
 $GenerateCertificateButton.Add_Click({
     try {
+        # Validity: Entra ID documents no fixed maximum; a tenant policy may enforce one. 10 years is this app's own limit.
+        $amount = 0
+        if (-not [int]::TryParse($ValidityBox.Text.Trim(), [ref]$amount) -or $amount -lt 1) {
+            throw "Certificate validity must be a whole number of 1 or more."
+        }
+        $unit = if ($ValidityDays.IsChecked) { "days" } elseif ($ValidityMonths.IsChecked) { "months" } else { "years" }
+        $limit = @{ days = 3653; months = 120; years = 10 }[$unit]
+        if ($amount -gt $limit) { throw "Certificate validity cannot be longer than 10 years." }
+        $now = Get-Date
+        $notAfter = if ($unit -eq "days") { $now.AddDays($amount) } elseif ($unit -eq "months") { $now.AddMonths($amount) } else { $now.AddYears($amount) }
+        $validUntil = $notAfter.ToString("yyyy-MM-dd")
+
         $dialog = [Microsoft.Win32.SaveFileDialog]::new()
         $dialog.Title = "Export public certificate for Entra ID"
         $dialog.Filter = "X.509 certificate (*.cer)|*.cer"
@@ -1589,16 +1886,16 @@ $GenerateCertificateButton.Add_Click({
             -KeySpec Signature `
             -KeyExportPolicy $exportPolicy `
             -KeyUsage DigitalSignature `
-            -NotAfter (Get-Date).AddYears(2) `
+            -NotAfter $notAfter `
             -FriendlyName "Intune WoL Manager - Microsoft Graph app authentication"
 
         [System.IO.File]::WriteAllBytes($dialog.FileName, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
         $ThumbBox.Text = $certificate.Thumbprint
         $script:Config.CertificateThumbprint = $certificate.Thumbprint
-        Add-Log "Created RSA $keyLength / $hash certificate ($keyText private key) $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
+        Add-Log "Created RSA $keyLength / $hash certificate ($keyText private key, valid until $validUntil) $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
 
         [System.Windows.MessageBox]::Show(
-            "Certificate generated successfully.`n`nKey: RSA $keyLength-bit, $hash signature, $keyText private key`nThumbprint: $($certificate.Thumbprint)`nPublic certificate: $($dialog.FileName)`n`nNext steps:`n1. Upload the .cer file to Entra ID > App registrations > your app > Certificates & secrets > Certificates.`n2. Confirm DeviceManagementManagedDevices.Read.All and User.Read.All (Application) permissions and admin consent.`n3. Keep this Windows user profile intact; the private key is stored in CurrentUser\My and is not included in the .cer file.",
+            "Certificate generated successfully.`n`nKey: RSA $keyLength-bit, $hash signature, $keyText private key`nValid until: $validUntil ($amount $unit)`nThumbprint: $($certificate.Thumbprint)`nPublic certificate: $($dialog.FileName)`n`nNext steps:`n1. Upload the .cer file to Entra ID > App registrations > your app > Certificates & secrets > Certificates.`n2. Confirm DeviceManagementManagedDevices.Read.All and User.Read.All (Application) permissions and admin consent.`n3. Keep this Windows user profile intact; the private key is stored in CurrentUser\My and is not included in the .cer file.",
             "Certificate generated",
             [System.Windows.MessageBoxButton]::OK,
             [System.Windows.MessageBoxImage]::Information
@@ -1778,12 +2075,32 @@ $AdapterList.Add_PreviewMouseWheel({
     $AdapterList.Parent.RaiseEvent($wheel)
 })
 
+# One Cancel button for every operation. Wake and the checks stop at the next device;
+# an inventory refresh or connection test is stopped where it is.
 $CancelButton.Add_Click({
-    if ($script:WorkerKind -ne "Wake") { return }
-    $script:CancelState.Requested = $true
+    if (-not $script:Worker) { return }
+    $script:CancelRequested = $true
     $CancelButton.IsEnabled = $false
     $StatusText.Text = "Cancelling..."
-    Add-Log "Cancel requested. Packets already sent cannot be recalled." "WARN"
+
+    if ($script:WorkerKind -in "Wake","Ping check","WinRM check") {
+        $script:CancelState.Requested = $true
+        if ($script:WorkerKind -eq "Wake") { Add-Log "Cancel requested. Packets already sent cannot be recalled." "WARN" }
+        else { Add-Log "Cancel requested. Results received so far are kept." "WARN" }
+    }
+    else {
+        Add-Log "Cancel requested." "WARN"
+        try { [void]$script:Worker.BeginStop($null, $null) } catch {}
+    }
+})
+
+$PingButton.Add_Click({ Invoke-DeviceCheck -Kind Ping })
+$WinRMButton.Add_Click({ Invoke-DeviceCheck -Kind WinRM })
+
+# Ticked rows are marked with a green bar and tint (see the DataGridRow style).
+$DeviceGrid.Add_LoadingRow({
+    param($source, $e)
+    $e.Row.Tag = if ($e.Row.Item.Selected) { "Ticked" } else { "" }
 })
 
 # Tick boxes in the Select column. The header box ticks only the rows currently shown,
@@ -1795,6 +2112,14 @@ $DeviceGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
         if ($SelectAllBox.IsChecked) { foreach ($d in $DeviceGrid.Items) { $d.Selected = $true } }
         else { foreach ($d in $script:Inventory) { $d.Selected = $false } }
         $DeviceGrid.Items.Refresh()
+    }
+    else {
+        # mark or unmark the row of the tick box that was clicked
+        $node = $e.OriginalSource
+        while ($node -and $node -isnot [System.Windows.Controls.DataGridRow]) {
+            $node = [System.Windows.Media.VisualTreeHelper]::GetParent($node)
+        }
+        if ($node) { $node.Tag = if ($e.OriginalSource.IsChecked) { "Ticked" } else { "" } }
     }
     Update-SelectAllBox
 })
@@ -1837,10 +2162,11 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
 })
 
 # The Select column holds tick boxes, not text, so it is left out of copied data.
+# The Ping and WinRM columns are copied as Yes or No (empty when not checked).
 $DeviceGrid.Add_CopyingRowClipboardContent({
     param($source, $e)
     for ($i = $e.ClipboardRowContent.Count - 1; $i -ge 0; $i--) {
-        if ($e.ClipboardRowContent[$i].Column -is [System.Windows.Controls.DataGridTemplateColumn]) {
+        if ([object]::ReferenceEquals($e.ClipboardRowContent[$i].Column, $DeviceGrid.Columns[0])) {
             $e.ClipboardRowContent.RemoveAt($i)
         }
     }

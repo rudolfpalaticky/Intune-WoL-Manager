@@ -7,14 +7,16 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 ## Features
 
 - Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
-- Built-in certificate generation with selectable RSA key size, signature and private key exportability
+- Built-in certificate generation with selectable validity, RSA key size, signature and private key exportability
 - Device list with hostname, primary user (UPN), Ethernet MAC, wired IP, model, OS, OS version and last check-in
 - MAC addresses shown in standard notation with dashes (`AA-BB-CC-DD-EE-FF`)
 - Background search across all data columns that does not block typing, and sortable columns
 - Copy any cell, range of cells or the whole table to the clipboard
 - Compact layout that gives most of the window to the device table, with a resizable execution log below it
-- Select all or clear the selection with the tick box in the table header
-- Wake selected devices, with confirmation and cancel
+- Large tick boxes, with ticked rows marked by a green bar and tint, and select all or clear in the table header
+- Wake selected devices, with confirmation
+- Ping check and WinRM check for selected devices, shown as green or red dots in the device table
+- One **Cancel** button for every running operation
 - Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
 - Network adapter selector for computers with several adapters, and automatic broadcast address detection
 - Settings and last inventory saved between restarts, with an unsaved-changes indicator on the **Settings** tab
@@ -57,15 +59,18 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 ### 3. Create the certificate
 
-1. Open the **Settings** tab and click **Generate certificate**. This creates a 2-year self-signed certificate in `CurrentUser\My` and saves the public `.cer` file. Choose the options under **New certificate** first if you do not want the defaults.
+1. Open the **Settings** tab and click **Generate certificate**. This creates a self-signed certificate, adds it automatically to the My certificate store of the current user (`CurrentUser\My`) and saves the public `.cer` file. Choose the options under **New certificate** first if you do not want the defaults.
 
    | Option | Default | Other choices |
    |---|---|---|
    | RSA key size | 2048-bit | 3072-bit, 4096-bit |
    | Signature | SHA-256 | SHA-384, SHA-512 |
+   | Validity | 2 years | Any whole number of years, months or days, up to 10 years |
    | Exportable private key | Off | On |
 
    Microsoft Entra ID accepts RSA certificates only. It supports keys longer than 2048 bits and SHA-384 or SHA-512 signatures, and recommends 2048 bits as the best balance of security and performance. See [Create a self-signed public certificate to authenticate your application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-self-signed-certificate). Larger keys take longer to generate. Nothing weaker than RSA 2048 with SHA-256 is offered.
+
+   Microsoft documents no fixed maximum validity for an app registration certificate. A tenant can enforce one with the application policy **Restrict max certificate lifetime**, which is off by default; a certificate that is valid for longer is then refused on upload with "Credential lifetime exceeds the max value allowed as per assigned policy". Microsoft recommends a maximum of 180 days. See [Configure restrictions on how applications can be configured](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-app-management-policies). The 10-year limit is the app's own.
 
    Leave **Exportable private key** off unless the certificate must be moved to another computer. An exportable key can be copied out of the user profile together with the certificate. The app never exports the private key itself; it saves only the public `.cer` file.
 2. Upload the `.cer` file in your app registration under **Certificates & secrets** > **Certificates**.
@@ -84,7 +89,26 @@ All actions are on the toolbar above the device table.
 2. Tick devices, or tick the box in the header of the first column to select all rows currently shown. Clear that box to clear the whole selection. It shows a dash when only some devices are ticked.
 3. Click **Wake selected** and confirm.
 
-**Cancel wake** stops further packets. Packets already sent cannot be recalled.
+Ticked rows have a filled green tick box, a green bar on the left and a green tint. This is separate from the blue highlight of cells selected for copying.
+
+**Cancel** stops the running operation: wake, ping check, WinRM check, inventory refresh or connection test. Packets already sent cannot be recalled.
+
+### Ping check and WinRM check
+
+Tick devices and click **Ping check** or **WinRM check**. The result appears in the **Ping** and **WinRM** columns while the check runs, and in the log.
+
+| Dot | Meaning |
+|---|---|
+| Green | Reachable |
+| Red | Not reachable |
+| Grey ring | Not checked |
+
+- Each device is tried by hostname first, then by the wired IP reported in Intune, which may be out of date.
+- **Ping check** sends an ICMP echo. A device that blocks ping in its firewall shows red even when it is on.
+- **WinRM check** tests whether TCP port 5985 (HTTP) or 5986 (HTTPS) accepts a connection. It does not sign in, so green means the port is open, not that you have access.
+- Point at a dot to see the detail and the time of the check. Click the column header to sort by result.
+- Results are not saved. They are cleared when the inventory is refreshed or the app is restarted.
+- A check after **Wake selected** is a quick way to see which devices came up. Allow a minute or two for them to start.
 
 The connection status is shown at the top right, next to the tabs. The execution log is below the device table. Drag the gap between the table and the log to change the height of the log; the height is remembered.
 
@@ -106,7 +130,7 @@ The search is asynchronous. It starts a quarter of a second after you stop typin
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied.
+Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied. The **Ping** and **WinRM** columns are copied as Yes or No.
 
 ## Magic packet methods
 
@@ -181,6 +205,8 @@ Network and inventory options are saved when you click **Apply settings** and wh
 | A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
 | **Unsaved changes** stays after **Apply settings** | The connection test failed, so the connection values were not saved. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
+| Ping or WinRM dot is red for a device that is on | Name resolution, the wired IP in Intune, and the firewall on the device (ICMP echo, TCP 5985 or 5986). |
+| Certificate upload is refused | The tenant policy **Restrict max certificate lifetime** allows a shorter validity. Generate a certificate with a shorter validity. |
 | Wrong broadcast address | Select the right **Network adapter**, click **Detect**, or enter the address manually. |
 | Packets leave through the wrong network | Select the adapter under **Network adapter** instead of **Automatic**. |
 
