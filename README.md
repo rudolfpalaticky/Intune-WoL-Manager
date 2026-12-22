@@ -1,21 +1,23 @@
 # Intune WoL Manager
 
-A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet and Wi-Fi MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
+A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
 
 ![Intune WoL Manager device list](docs/screenshot.png)
 
 ## Features
 
 - Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
-- Device list with hostname, primary user (UPN), Ethernet MAC, Wi-Fi MAC, wired IP, wireless IP, model, OS, OS version and last check-in
+- Built-in certificate generation, standard (RSA 2048, SHA-256) or stronger (RSA 4096, SHA-384)
+- Device list with hostname, primary user (UPN), Ethernet MAC, wired IP, model, OS, OS version and last check-in
 - MAC addresses shown in standard notation with dashes (`AA-BB-CC-DD-EE-FF`)
 - Search across all data columns, and sortable columns
 - Copy any cell, range of cells or the whole table to the clipboard
-- Compact layout that gives most of the window to the device table, with the execution log below it
+- Compact layout that gives most of the window to the device table, with a resizable execution log below it
+- Select all or clear the selection with the tick box in the table header
 - Wake selected devices, with confirmation and cancel
 - Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
 - Automatic broadcast address detection
-- Settings and last inventory saved between restarts
+- Settings and last inventory saved between restarts, with an unsaved-changes indicator on the **Settings** tab
 - Connection test on startup and when applying settings
 
 ## Requirements
@@ -56,23 +58,32 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 ### 3. Create the certificate
 
 1. Open the **Settings** tab and click **Generate certificate**. This creates a 2-year, non-exportable certificate in `CurrentUser\My` and saves the public `.cer` file.
+
+   | Option | Key | Signature |
+   |---|---|---|
+   | Standard (default) | RSA 2048-bit | SHA-256 |
+   | **Stronger certificate** ticked | RSA 4096-bit | SHA-384 |
+
+   Microsoft Entra ID accepts RSA certificates only. It supports keys longer than 2048 bits and SHA-384 or SHA-512 signatures, and recommends 2048 bits as the best balance of security and performance. See [Create a self-signed public certificate to authenticate your application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-self-signed-certificate). The stronger certificate takes a few seconds longer to generate.
 2. Upload the `.cer` file in your app registration under **Certificates & secrets** > **Certificates**.
 
 ### 4. Connect
 
 Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection values are saved only if the connection test succeeds.
 
+**Apply settings** stays visible at the bottom of the **Settings** tab, whatever the scroll position. While something on the tab differs from what was last applied, **Unsaved changes** is shown next to the button and a dot is shown on the **Settings** tab header. If the connection test fails, the indicator stays, because the connection values were not saved.
+
 ## Usage
 
 All actions are on the toolbar above the device table.
 
 1. Click **Refresh inventory**.
-2. Tick devices, or click **Select all** (ticks only the rows currently shown).
+2. Tick devices, or tick the box in the header of the first column to select all rows currently shown. Clear that box to clear the whole selection. It shows a dash when only some devices are ticked.
 3. Click **Wake selected** and confirm.
 
 **Cancel wake** stops further packets. Packets already sent cannot be recalled.
 
-The connection status is shown at the top right, next to the tabs. The execution log is below the device table.
+The connection status is shown at the top right, next to the tabs. The execution log is below the device table. Drag the gap between the table and the log to change the height of the log; the height is remembered.
 
 A "Sent" entry in the log means the packets left your computer. It does not confirm that the device woke up.
 
@@ -90,7 +101,7 @@ Type in the search box to filter on any column. A MAC address can be typed with 
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened.
+Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied.
 
 ## Magic packet methods
 
@@ -105,7 +116,7 @@ Packets are always sent to the Ethernet MAC address of the device. Choose the de
 
 Raw Ethernet frames (EtherType `0x0842`) are not sent, because they need a packet capture driver on Windows.
 
-There are no Wi-Fi options. The **Wi-Fi MAC** and **Wireless IP** columns are for information only. A selected device that has no Ethernet MAC is skipped and reported in the log.
+Wi-Fi is not used. Wi-Fi MAC and wireless IP addresses are not read from Intune, and devices without an Ethernet MAC are not listed.
 
 ## Network and device requirements for Wake-on-LAN
 
@@ -121,10 +132,10 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option |
-| `inventory.json` | Last inventory, including user names and MAC addresses |
+| `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, execution log height |
+| `inventory.json` | Last inventory, including user names and Ethernet MAC addresses |
 
-Wi-Fi options saved by an earlier version are ignored. The saved inventory from an earlier version is shown with dashes in the MAC addresses the next time it is loaded.
+Wi-Fi options saved by an earlier version are ignored. A saved inventory from an earlier version is shown without its Wi-Fi data and without devices that have no Ethernet MAC, and with dashes in the MAC addresses.
 
 Network and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods and detects the broadcast address. After that it uses the saved values, so click **Detect** if you move to another network.
 
@@ -134,16 +145,16 @@ Network and inventory options are saved when you click **Apply settings** and wh
 |---|---|
 | Connection failed | Tenant and client ID, uploaded certificate, admin consent. A new certificate can take a few minutes to work. |
 | Primary user error 403 | `User.Read.All` added as **Application** permission with admin consent, then restart the app. |
-| A device is missing | It needs an Ethernet or Wi-Fi MAC in Intune. **Windows only** is enabled by default. |
-| Device is skipped: no Ethernet MAC | Intune has only a Wi-Fi MAC for it. Packets are sent to Ethernet MAC addresses only. |
+| A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
+| **Unsaved changes** stays after **Apply settings** | The connection test failed, so the connection values were not saved. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
 | Wrong broadcast address | Click **Detect** or enter it manually. |
 
 ## Limitations
 
 - Uses the Microsoft Graph `beta` endpoint, which can change without notice.
-- Intune provides at most one Ethernet and one Wi-Fi MAC per device here, so docks, USB adapters and second network ports may be missing.
-- **Wired IP** and **Wireless IP** are what Intune last recorded. They can be empty or out of date.
+- Intune provides at most one Ethernet MAC per device here, so docks, USB adapters and second network ports may be missing.
+- **Wired IP** is what Intune last recorded. It can be empty or out of date.
 - Magic packets are sent to Ethernet MAC addresses only. Waking over Wi-Fi is not supported.
 - Inventory is only as current as the last refresh and device check-in.
 

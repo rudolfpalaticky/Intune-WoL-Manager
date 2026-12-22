@@ -283,10 +283,11 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
         <Grid Margin="8">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="170"/>
+            <RowDefinition Height="*" MinHeight="120"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="LogRow" Height="170" MinHeight="70"/>
           </Grid.RowDefinitions>
-          <!-- Single toolbar: search, refresh, device count, selection and wake actions -->
+          <!-- Single toolbar: search, refresh, device count and wake actions -->
           <Grid Grid.Row="0" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
@@ -316,9 +317,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                        Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <StackPanel Grid.Column="3" Orientation="Horizontal">
-              <Button x:Name="SelectAllButton" Content="Select all" Margin="0"/>
-              <Button x:Name="ClearSelectionButton" Content="Clear selection" Margin="8,0,0,0"/>
-              <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Margin="8,0,0,0" Background="#047857" BorderBrush="#059669"/>
+              <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Margin="0" Background="#047857" BorderBrush="#059669"/>
               <Button x:Name="CancelButton" Content="Cancel wake" Margin="8,0,0,0" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
             </StackPanel>
           </Grid>
@@ -332,7 +331,12 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               </ContextMenu>
             </DataGrid.ContextMenu>
             <DataGrid.Columns>
-              <DataGridTemplateColumn Header="Select" Width="62" CanUserSort="False" ClipboardContentBinding="{Binding Selected}">
+              <DataGridTemplateColumn Width="62" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
+                <!-- header checkbox: ticks all rows currently shown, or clears every tick -->
+                <DataGridTemplateColumn.Header>
+                  <CheckBox x:Name="SelectAllBox" Margin="15,0,0,0" Cursor="Arrow"
+                            ToolTip="Select all devices shown, or clear the selection"/>
+                </DataGridTemplateColumn.Header>
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -343,17 +347,21 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <DataGridTextColumn Header="Hostname" Binding="{Binding DeviceName}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellHost}"/>
               <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
               <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
-              <DataGridTextColumn Header="Wi-Fi MAC" Binding="{Binding WiFiMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
               <DataGridTextColumn Header="Wired IP" Binding="{Binding WiredIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
-              <DataGridTextColumn Header="Wireless IP" Binding="{Binding WirelessIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
               <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <DataGridTextColumn Header="OS" Binding="{Binding OperatingSystem}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <DataGridTextColumn Header="OS version" Binding="{Binding OSVersion}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
             </DataGrid.Columns>
           </DataGrid>
+          <!-- Drag the gap between the table and the log to resize the log -->
+          <GridSplitter Grid.Row="2" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                        ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="Transparent"
+                        Cursor="SizeNS" Focusable="False" ToolTip="Drag to resize the execution log"/>
+          <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="#64748B"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
           <!-- Execution log, framed like the device table -->
-          <Border Grid.Row="2" BorderBrush="#374151" BorderThickness="1" Margin="0,8,0,0">
+          <Border Grid.Row="3" BorderBrush="#374151" BorderThickness="1">
             <DockPanel>
               <Border DockPanel.Dock="Top" Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="0,0,0,2" Padding="8,6">
                 <TextBlock Text="Execution log" Foreground="#CBD5E1" FontWeight="SemiBold"/>
@@ -366,8 +374,13 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
         </Grid>
       </TabItem>
 
-      <TabItem Header="Settings">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <TabItem x:Name="SettingsTab" Header="Settings">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="18" MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Microsoft Graph authentication" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Tenant ID" Foreground="#9CA3AF"/><TextBox x:Name="TenantBox" Margin="0,4,0,12"/>
@@ -377,7 +390,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <Button x:Name="GenerateCertificateButton" Content="Generate certificate" DockPanel.Dock="Right" Margin="8,0,0,0" Background="#065F46"/>
               <TextBox x:Name="ThumbBox"/>
             </DockPanel>
-            <TextBlock Text="Generates a 2-year RSA-2048 self-signed certificate in CurrentUser\My with a non-exportable private key, and exports only the public .cer file for upload to the Entra app registration." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <CheckBox x:Name="StrongCertificateBox" Content="Stronger certificate (RSA 4096-bit key, SHA-384 signature)" Margin="0,0,0,8"/>
+            <TextBlock Text="Generates a 2-year self-signed RSA certificate in CurrentUser\My with a non-exportable private key, and exports only the public .cer file for upload to the Entra app registration. Standard is a 2048-bit key with SHA-256, which Microsoft recommends; the stronger option takes a few seconds longer to generate. Microsoft Entra ID accepts RSA certificates only." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Broadcast address" Foreground="#9CA3AF"/>
@@ -407,11 +421,19 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock Text="Devices per Graph batch (max 10; two requests per device)" Foreground="#9CA3AF"/>
             <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,12"/>
             <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
-            <Button x:Name="SaveSettingsButton" Content="Apply settings" HorizontalAlignment="Left" Margin="0,18,0,0" Background="#075985"/>
             <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
                        Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,20,0,0"/>
           </StackPanel>
         </ScrollViewer>
+          <!-- Always visible, whatever the scroll position -->
+          <Border Grid.Row="1" Background="#0F172A" BorderBrush="#374151" BorderThickness="0,1,0,0" Padding="18,8">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="SaveSettingsButton" Content="Apply settings" Margin="0" Background="#075985"/>
+              <TextBlock x:Name="PendingText" Text="● Unsaved changes. Click Apply settings to save them." Foreground="#FBBF24"
+                         VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+          </Border>
+        </Grid>
       </TabItem>
     </TabControl>
 
@@ -449,11 +471,11 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 $controlNames = @(
     "ConnectionDot","ConnectionText",
     "SearchBox","RefreshButton","DeviceCountText",
-    "DeviceGrid","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton",
+    "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","LogRow",
     "BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
-    "SettingsWindowsOnly","SaveSettingsButton","GenerateCertificateButton",
-    "StatusText","BusyProgress","CancelButton","SelectAllButton","ClearSelectionButton","DetectButton"
+    "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","StrongCertificateBox",
+    "StatusText","BusyProgress","CancelButton","DetectButton"
 )
 
 foreach ($name in $controlNames) {
@@ -522,6 +544,7 @@ function Get-LocalBroadcastInfo {
 $script:SettingsPath = Join-Path $env:APPDATA "IntuneWoLManager\settings.json"
 $script:SettingsLoadMessage = $null
 $script:SettingsLoadFailed = $false
+$script:LogHeight = 170
 # connection values are only written after a successful connection test
 $script:SavedConnection = [ordered]@{}
 
@@ -573,6 +596,7 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             $script:Config.SendSubnetBroadcast = $true
         }
         if ($saved.WindowsOnly -is [bool]) { $script:Config.WindowsOnly = $saved.WindowsOnly }
+        if ($saved.LogHeight -as [int]) { $script:LogHeight = [Math]::Min(600, [Math]::Max(70, [int]$saved.LogHeight)) }
         $script:SettingsLoadMessage = "Saved settings loaded."
     }
     catch {
@@ -594,6 +618,7 @@ function Save-Settings {
     foreach ($name in $script:MethodNames) { $data[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
     $secureOn = $SecureOnBox.Text.Trim()
     $data.SecureOn = if (Test-SecureOn $secureOn) { $secureOn } else { $script:Config.SecureOn }
+    $data.LogHeight = [int][Math]::Round($LogRow.Height.Value)
 
     New-Item -ItemType Directory -Path (Split-Path $script:SettingsPath -Parent) -Force | Out-Null
     $temp = "$($script:SettingsPath).tmp"
@@ -606,6 +631,24 @@ function Save-ConnectionSettings {
 
     foreach ($key in "TenantId","ClientId","CertificateThumbprint") { $script:SavedConnection[$key] = $Settings[$key] }
     Save-Settings
+}
+
+# Unsaved-changes indicator. The options and the connection values are tracked separately,
+# because the connection values are only saved after a successful connection test.
+function Get-OptionState {
+    $values = @($BroadcastBox.Text.Trim(), $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
+    foreach ($name in $script:MethodNames) { $values += [bool](Get-Variable $name -ValueOnly).IsChecked }
+    return $values -join "|"
+}
+
+function Get-ConnectionState {
+    return @($TenantBox.Text.Trim(), $ClientBox.Text.Trim(), $ThumbBox.Text.Trim()) -join "|"
+}
+
+function Update-PendingState {
+    $pending = ((Get-OptionState) -ne $script:AppliedOptions) -or ((Get-ConnectionState) -ne $script:AppliedConnection)
+    $PendingText.Visibility = if ($pending) { "Visible" } else { "Collapsed" }
+    $SettingsTab.Header = if ($pending) { "Settings ●" } else { "Settings" }
 }
 
 # [ordered] dictionaries have no Clone() method
@@ -645,6 +688,11 @@ $BatchBox.Text = [string]$Config.DevicesPerBatch
 $SecureOnBox.Text = [string]$Config.SecureOn
 foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
 $SettingsWindowsOnly.IsChecked = $Config.WindowsOnly
+$LogRow.Height = [System.Windows.GridLength]::new($script:LogHeight)
+
+# what the Settings tab showed when it was last applied (or loaded)
+$script:AppliedOptions = Get-OptionState
+$script:AppliedConnection = Get-ConnectionState
 
 $DeviceGrid.ItemsSource = $script:Inventory
 
@@ -669,7 +717,7 @@ function Set-Busy {
 }
 
 function Update-DeviceCount {
-    $DeviceCountText.Text = "$($script:Inventory.Count) devices with a MAC address"
+    $DeviceCountText.Text = "$($script:Inventory.Count) devices with an Ethernet MAC address"
 }
 
 function Refresh-GridFilter {
@@ -682,18 +730,28 @@ function Refresh-GridFilter {
         $view.Filter = {
             param($item)
             # plain text match (no wildcards) against every data column
-            foreach ($name in "DeviceName","PrimaryUser","EthernetMAC","WiFiMAC","WiredIP","WirelessIP","Model","OperatingSystem","OSVersion","LastCheckIn") {
+            foreach ($name in "DeviceName","PrimaryUser","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn") {
                 if ("$($item.$name)".IndexOf($term, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
             }
             # also accept a MAC typed without separators or as AA:BB:CC
             $hex = $term -replace '[:\-\s]',''
             if ($hex -match '^[0-9A-Fa-f]{2,12}$') {
-                return ("$($item.EthernetMAC)|$($item.WiFiMAC)" -replace '-','') -like "*$hex*"
+                return ("$($item.EthernetMAC)" -replace '-','') -like "*$hex*"
             }
             return $false
         }.GetNewClosure()
     }
     $view.Refresh()
+    Update-SelectAllBox
+}
+
+# Header checkbox: ticked when every row shown is ticked, a dash when only some devices are.
+function Update-SelectAllBox {
+    $shown = @($DeviceGrid.Items)
+    $ticked = @($shown | Where-Object { $_.Selected }).Count
+    $SelectAllBox.IsChecked = if ($shown.Count -gt 0 -and $ticked -eq $shown.Count) { $true }
+        elseif (@($script:Inventory | Where-Object { $_.Selected }).Count -gt 0) { $null }
+        else { $false }
 }
 
 # Applies a sort to the grid and shows its direction in the column headers.
@@ -774,7 +832,7 @@ function Copy-GridCells {
 }
 
 function Get-SelectedDevices {
-    return @($script:Inventory | Where-Object { $_.Selected -and ($_.EthernetMAC -or $_.WiFiMAC) })
+    return @($script:Inventory | Where-Object { $_.Selected -and $_.EthernetMAC })
 }
 
 # ============================== INVENTORY CACHE ==============================
@@ -788,7 +846,7 @@ function Save-InventoryCache {
         [ordered]@{
             TenantId = $script:Config.TenantId
             SavedAt  = (Get-Date).ToString("o")
-            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected)
+            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, WiFiMAC, WirelessIP)
         } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temp -Encoding utf8
         Move-Item -LiteralPath $temp -Destination $script:CachePath -Force
     }
@@ -804,12 +862,10 @@ function Import-InventoryCache {
         # never show devices that belong to another tenant
         if ($cache.TenantId -ne $script:Config.TenantId) { return }
 
-        foreach ($item in @($cache.Devices | Where-Object { $_.EthernetMAC -or $_.WiFiMAC })) {
+        foreach ($item in @($cache.Devices | Where-Object { $_.EthernetMAC })) {
             $item | Add-Member -NotePropertyName Selected -NotePropertyValue $false -Force
             # inventories saved by earlier versions hold MAC addresses without dashes
-            foreach ($name in "EthernetMAC","WiFiMAC") {
-                $item | Add-Member -NotePropertyName $name -NotePropertyValue (Format-MacAddress "$($item.$name)") -Force
-            }
+            $item.EthernetMAC = Format-MacAddress "$($item.EthernetMAC)"
             $item.PrimaryUser = "$($item.PrimaryUser)" -replace '[^;<>]*<([^<>]*)>', '$1'
             $script:Inventory.Add($item)
         }
@@ -905,6 +961,8 @@ $script:WorkerTimer.Add_Tick({
                 if (-not $script:StartupTest) {
                     try {
                         Save-ConnectionSettings $test.Settings
+                        $script:AppliedConnection = @($test.Settings.TenantId, $test.Settings.ClientId, $test.Settings.CertificateThumbprint) -join "|"
+                        Update-PendingState
                         Add-Log "Connection settings saved to $($script:SettingsPath)"
                         $text = "Connection successful. Settings saved."
                         if ($test.Warning) { $text += "`n`n$($test.Warning)" }
@@ -965,7 +1023,7 @@ $script:InventoryWorkerCode = {
     }
 
     try {
-        $uri = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$select=id,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime,wiFiMacAddress"
+        $uri = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$select=id,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime"
         $devices = @(Get-AllPages $uri)
         if ($cfg.WindowsOnly) {
             $devices = @($devices | Where-Object operatingSystem -eq "Windows")
@@ -1038,20 +1096,15 @@ $script:InventoryWorkerCode = {
                 if (-not $macs.ContainsKey($d.id)) { continue }
                 $detail = $macs[$d.id]
 
-                $ethernet, $wifi = foreach ($raw in $detail.ethernetMacAddress, $d.wiFiMacAddress) {
-                    $hex = ([string]$raw -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
-                    # standard notation: AA-BB-CC-DD-EE-FF
-                    if ($hex.Length -eq 12 -and $hex -notin '000000000000','FFFFFFFFFFFF') { $hex -replace '(..)(?!$)','$1-' } else { "" }
-                }
+                # only devices with a usable Ethernet MAC are listed; standard notation AA-BB-CC-DD-EE-FF
+                $hex = ([string]$detail.ethernetMacAddress -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+                if ($hex.Length -ne 12 -or $hex -in '000000000000','FFFFFFFFFFFF') { continue }
+                $ethernet = $hex -replace '(..)(?!$)','$1-'
 
-                # last addresses Intune recorded; ipAddressV4 is the Wi-Fi address on Windows
-                $hardware = $detail.hardwareInformation
-                $wired, $wireless = foreach ($set in @($hardware.wiredIPv4Addresses), @($hardware.ipAddressV4)) {
-                    @($set | Where-Object {
-                        $_ -and $_ -ne "0.0.0.0" -and $_ -notlike "169.254.*"
-                    } | Select-Object -Unique) -join ", "
-                }
-                if (-not $ethernet -and -not $wifi) { continue }
+                # last wired addresses Intune recorded
+                $wired = @(@($detail.hardwareInformation.wiredIPv4Addresses) | Where-Object {
+                    $_ -and $_ -ne "0.0.0.0" -and $_ -notlike "169.254.*"
+                } | Select-Object -Unique) -join ", "
 
                 # relationship first; the UPN on the device record if that returns nothing
                 $userList = @($users[$d.id] | Where-Object { $_ })
@@ -1070,9 +1123,7 @@ $script:InventoryWorkerCode = {
                     DeviceName = $d.deviceName
                     PrimaryUser = $primary
                     EthernetMAC = $ethernet
-                    WiFiMAC = $wifi
                     WiredIP = $wired
-                    WirelessIP = $wireless
                     Model = $d.model
                     OperatingSystem = $d.operatingSystem
                     OSVersion = $d.osVersion
@@ -1231,7 +1282,6 @@ $script:WakeWorkerCode = {
             DeviceName = $d.DeviceName
             PrimaryUser = $d.PrimaryUser
             EthernetMAC = $d.EthernetMAC
-            WiFiMAC = $d.WiFiMAC
             PacketStatus = $packetStatus
             ErrorMessage = $errorMessage
             ExecutionTime = Get-Date
@@ -1263,13 +1313,18 @@ $GenerateCertificateButton.Add_Click({
         $dialog.AddExtension = $true
         if ($dialog.ShowDialog($script:Window) -ne $true) { return }
 
+        # Entra ID accepts RSA keys only; keys longer than 2048 bits and SHA-384/SHA-512 signatures are supported.
+        $strong = [bool]$StrongCertificateBox.IsChecked
+        $keyLength = if ($strong) { 4096 } else { 2048 }
+        $hash = if ($strong) { "SHA384" } else { "SHA256" }
+
         $subject = "CN=Intune-WoL-Manager-GraphAuth"
         $certificate = New-SelfSignedCertificate `
             -Subject $subject `
             -CertStoreLocation "Cert:\CurrentUser\My" `
             -KeyAlgorithm RSA `
-            -KeyLength 2048 `
-            -HashAlgorithm SHA256 `
+            -KeyLength $keyLength `
+            -HashAlgorithm $hash `
             -KeySpec Signature `
             -KeyExportPolicy NonExportable `
             -KeyUsage DigitalSignature `
@@ -1279,10 +1334,10 @@ $GenerateCertificateButton.Add_Click({
         [System.IO.File]::WriteAllBytes($dialog.FileName, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
         $ThumbBox.Text = $certificate.Thumbprint
         $script:Config.CertificateThumbprint = $certificate.Thumbprint
-        Add-Log "Created certificate $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
+        Add-Log "Created RSA $keyLength / $hash certificate $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
 
         [System.Windows.MessageBox]::Show(
-            "Certificate generated successfully.`n`nThumbprint: $($certificate.Thumbprint)`nPublic certificate: $($dialog.FileName)`n`nNext steps:`n1. Upload the .cer file to Entra ID > App registrations > your app > Certificates & secrets > Certificates.`n2. Confirm DeviceManagementManagedDevices.Read.All and User.Read.All (Application) permissions and admin consent.`n3. Keep this Windows user profile intact; the private key is stored in CurrentUser\My and is not included in the .cer file.",
+            "Certificate generated successfully.`n`nKey: RSA $keyLength-bit, $hash signature`nThumbprint: $($certificate.Thumbprint)`nPublic certificate: $($dialog.FileName)`n`nNext steps:`n1. Upload the .cer file to Entra ID > App registrations > your app > Certificates & secrets > Certificates.`n2. Confirm DeviceManagementManagedDevices.Read.All and User.Read.All (Application) permissions and admin consent.`n3. Keep this Windows user profile intact; the private key is stored in CurrentUser\My and is not included in the .cer file.",
             "Certificate generated",
             [System.Windows.MessageBoxButton]::OK,
             [System.Windows.MessageBoxImage]::Information
@@ -1309,12 +1364,15 @@ $SaveSettingsButton.Add_Click({
         $script:Config.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text))
         $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
         Save-Settings
+        $script:AppliedOptions = Get-OptionState
+        Update-PendingState
         Add-Log "Settings applied. Network and inventory options saved."
 
         Set-ConnectionStatus "Not verified" "#FBBF24"
         $thumb = $script:Config.CertificateThumbprint -replace '[^0-9A-Fa-f]',''
         $script:Config.CertificateThumbprint = $thumb.ToUpperInvariant()
         $ThumbBox.Text = $script:Config.CertificateThumbprint
+        Update-PendingState
 
         $guid = [guid]::Empty
         if (-not $script:Config.TenantId -or $script:Config.TenantId -match '^YOUR-') { throw "Enter the Tenant ID." }
@@ -1419,16 +1477,27 @@ $CancelButton.Add_Click({
     Add-Log "Cancel requested. Packets already sent cannot be recalled." "WARN"
 })
 
-# Select all ticks only the rows currently shown, so a search filter is respected.
-$SelectAllButton.Add_Click({
-    foreach ($d in $DeviceGrid.Items) { $d.Selected = $true }
-    $DeviceGrid.Items.Refresh()
+# Tick boxes in the Select column. The header box ticks only the rows currently shown,
+# so a search filter is respected; clearing it clears every tick.
+$DeviceGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, [System.Windows.RoutedEventHandler]{
+    param($source, $e)
+    if ($e.OriginalSource -isnot [System.Windows.Controls.CheckBox]) { return }
+    if ([object]::ReferenceEquals($e.OriginalSource, $SelectAllBox)) {
+        if ($SelectAllBox.IsChecked) { foreach ($d in $DeviceGrid.Items) { $d.Selected = $true } }
+        else { foreach ($d in $script:Inventory) { $d.Selected = $false } }
+        $DeviceGrid.Items.Refresh()
+    }
+    Update-SelectAllBox
 })
 
-$ClearSelectionButton.Add_Click({
-    foreach ($d in $script:Inventory) { $d.Selected = $false }
-    $DeviceGrid.Items.Refresh()
-})
+# Show "unsaved changes" as soon as anything on the Settings tab differs from what was applied.
+foreach ($box in $TenantBox, $ClientBox, $ThumbBox, $BroadcastBox, $SecureOnBox, $BatchBox) {
+    $box.Add_TextChanged({ Update-PendingState })
+}
+foreach ($check in @($SettingsWindowsOnly) + @($script:MethodNames | ForEach-Object { Get-Variable $_ -ValueOnly })) {
+    $check.Add_Checked({ Update-PendingState })
+    $check.Add_Unchecked({ Update-PendingState })
+}
 
 $WakeSelectedButton.Add_Click({ Invoke-WakeSelection -Devices @(Get-SelectedDevices) })
 
@@ -1455,6 +1524,16 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
         $DeviceGrid.UnselectAllCells()
         $DeviceGrid.CurrentCell = $cell
         $DeviceGrid.SelectedCells.Add($cell)
+    }
+})
+
+# The Select column holds tick boxes, not text, so it is left out of copied data.
+$DeviceGrid.Add_CopyingRowClipboardContent({
+    param($source, $e)
+    for ($i = $e.ClipboardRowContent.Count - 1; $i -ge 0; $i--) {
+        if ($e.ClipboardRowContent[$i].Column -is [System.Windows.Controls.DataGridTemplateColumn]) {
+            $e.ClipboardRowContent.RemoveAt($i)
+        }
     }
 })
 
