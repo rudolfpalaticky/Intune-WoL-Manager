@@ -232,6 +232,11 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="Margin" Value="5"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+    <Style TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+      <Setter Property="Margin" Value="5,5,16,5"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
     <Style TargetType="TabItem">
       <Setter Property="Foreground" Value="#CBD5E1"/>
       <Setter Property="Background" Value="#273449"/>
@@ -390,8 +395,22 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <Button x:Name="GenerateCertificateButton" Content="Generate certificate" DockPanel.Dock="Right" Margin="8,0,0,0" Background="#065F46"/>
               <TextBox x:Name="ThumbBox"/>
             </DockPanel>
-            <CheckBox x:Name="StrongCertificateBox" Content="Stronger certificate (RSA 4096-bit key, SHA-384 signature)" Margin="0,0,0,8"/>
-            <TextBlock Text="Generates a 2-year self-signed RSA certificate in CurrentUser\My with a non-exportable private key, and exports only the public .cer file for upload to the Entra app registration. Standard is a 2048-bit key with SHA-256, which Microsoft recommends; the stronger option takes a few seconds longer to generate. Microsoft Entra ID accepts RSA certificates only." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <TextBlock Text="New certificate" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
+            <TextBlock Text="RSA key size" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="Key2048" GroupName="CertificateKey" Content="2048-bit (default)" IsChecked="True"/>
+              <RadioButton x:Name="Key3072" GroupName="CertificateKey" Content="3072-bit"/>
+              <RadioButton x:Name="Key4096" GroupName="CertificateKey" Content="4096-bit"/>
+            </StackPanel>
+            <TextBlock Text="Signature" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="Hash256" GroupName="CertificateHash" Content="SHA-256 (default)" IsChecked="True"/>
+              <RadioButton x:Name="Hash384" GroupName="CertificateHash" Content="SHA-384"/>
+              <RadioButton x:Name="Hash512" GroupName="CertificateHash" Content="SHA-512"/>
+            </StackPanel>
+            <TextBlock Text="Private key" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <CheckBox x:Name="ExportableKeyBox" Content="Exportable private key"/>
+            <TextBlock Text="Generate certificate creates a 2-year self-signed RSA certificate in CurrentUser\My and saves only the public .cer file for upload to the Entra app registration. These options apply to the next certificate you generate. Microsoft Entra ID accepts RSA certificates only and recommends 2048-bit; larger keys take longer to generate. Leave the private key non-exportable unless the certificate must be moved to another computer: an exportable key can be copied out of this user profile together with the certificate." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,10"/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Broadcast address" Foreground="#9CA3AF"/>
@@ -404,7 +423,9 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (the broadcast address above)"/>
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
-            <CheckBox x:Name="SendUnicastWired" Content="Unicast to the last wired IP"/>
+            <CheckBox x:Name="SendUnicastWired" Content="Unicast to the wired IP"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="26,0,0,4"
+                       Text="Uses the wired IP address reported in Intune. It may be out of date or incorrect, for example after a new DHCP lease or a move to another network."/>
             <TextBlock Text="UDP ports" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendPort9" Content="Port 9 (default): Discard protocol, the usual Wake-on-LAN port"/>
             <CheckBox x:Name="SendPort7" Content="Port 7: Echo protocol, used by some tools and firewall or relay rules"/>
@@ -418,8 +439,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                        Text="SecureOn is an optional Wake-on-LAN password that some network adapters support. If it is set on a device (BIOS/UEFI or adapter settings), that device wakes only when the packet carries the same value. Leave empty if your devices do not use it. Format: AA-BB-CC-DD-EE-FF or 8 hex digits. It is stored and sent unencrypted."/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Inventory" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
-            <TextBlock Text="Devices per Graph batch (max 10; two requests per device)" Foreground="#9CA3AF"/>
-            <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,12"/>
+            <TextBlock Text="Devices per Graph batch (1 to 10)" Foreground="#9CA3AF"/>
+            <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,4"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
+                       Text="How many devices are read from Microsoft Graph in one batch request during Refresh inventory. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429)."/>
             <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
             <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
                        Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,20,0,0"/>
@@ -474,7 +497,7 @@ $controlNames = @(
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","LogRow",
     "BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
-    "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","StrongCertificateBox",
+    "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
     "StatusText","BusyProgress","CancelButton","DetectButton"
 )
 
@@ -1314,9 +1337,12 @@ $GenerateCertificateButton.Add_Click({
         if ($dialog.ShowDialog($script:Window) -ne $true) { return }
 
         # Entra ID accepts RSA keys only; keys longer than 2048 bits and SHA-384/SHA-512 signatures are supported.
-        $strong = [bool]$StrongCertificateBox.IsChecked
-        $keyLength = if ($strong) { 4096 } else { 2048 }
-        $hash = if ($strong) { "SHA384" } else { "SHA256" }
+        # Nothing weaker than RSA 2048 / SHA-256 is offered.
+        $keyLength = if ($Key4096.IsChecked) { 4096 } elseif ($Key3072.IsChecked) { 3072 } else { 2048 }
+        $hash = if ($Hash512.IsChecked) { "SHA512" } elseif ($Hash384.IsChecked) { "SHA384" } else { "SHA256" }
+        $exportable = [bool]$ExportableKeyBox.IsChecked
+        $exportPolicy = if ($exportable) { "Exportable" } else { "NonExportable" }
+        $keyText = if ($exportable) { "exportable" } else { "non-exportable" }
 
         $subject = "CN=Intune-WoL-Manager-GraphAuth"
         $certificate = New-SelfSignedCertificate `
@@ -1326,7 +1352,7 @@ $GenerateCertificateButton.Add_Click({
             -KeyLength $keyLength `
             -HashAlgorithm $hash `
             -KeySpec Signature `
-            -KeyExportPolicy NonExportable `
+            -KeyExportPolicy $exportPolicy `
             -KeyUsage DigitalSignature `
             -NotAfter (Get-Date).AddYears(2) `
             -FriendlyName "Intune WoL Manager - Microsoft Graph app authentication"
@@ -1334,10 +1360,10 @@ $GenerateCertificateButton.Add_Click({
         [System.IO.File]::WriteAllBytes($dialog.FileName, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
         $ThumbBox.Text = $certificate.Thumbprint
         $script:Config.CertificateThumbprint = $certificate.Thumbprint
-        Add-Log "Created RSA $keyLength / $hash certificate $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
+        Add-Log "Created RSA $keyLength / $hash certificate ($keyText private key) $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
 
         [System.Windows.MessageBox]::Show(
-            "Certificate generated successfully.`n`nKey: RSA $keyLength-bit, $hash signature`nThumbprint: $($certificate.Thumbprint)`nPublic certificate: $($dialog.FileName)`n`nNext steps:`n1. Upload the .cer file to Entra ID > App registrations > your app > Certificates & secrets > Certificates.`n2. Confirm DeviceManagementManagedDevices.Read.All and User.Read.All (Application) permissions and admin consent.`n3. Keep this Windows user profile intact; the private key is stored in CurrentUser\My and is not included in the .cer file.",
+            "Certificate generated successfully.`n`nKey: RSA $keyLength-bit, $hash signature, $keyText private key`nThumbprint: $($certificate.Thumbprint)`nPublic certificate: $($dialog.FileName)`n`nNext steps:`n1. Upload the .cer file to Entra ID > App registrations > your app > Certificates & secrets > Certificates.`n2. Confirm DeviceManagementManagedDevices.Read.All and User.Read.All (Application) permissions and admin consent.`n3. Keep this Windows user profile intact; the private key is stored in CurrentUser\My and is not included in the .cer file.",
             "Certificate generated",
             [System.Windows.MessageBoxButton]::OK,
             [System.Windows.MessageBoxImage]::Information

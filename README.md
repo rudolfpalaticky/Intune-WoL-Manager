@@ -7,7 +7,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 ## Features
 
 - Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
-- Built-in certificate generation, standard (RSA 2048, SHA-256) or stronger (RSA 4096, SHA-384)
+- Built-in certificate generation with selectable RSA key size, signature and private key exportability
 - Device list with hostname, primary user (UPN), Ethernet MAC, wired IP, model, OS, OS version and last check-in
 - MAC addresses shown in standard notation with dashes (`AA-BB-CC-DD-EE-FF`)
 - Search across all data columns, and sortable columns
@@ -57,14 +57,17 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 ### 3. Create the certificate
 
-1. Open the **Settings** tab and click **Generate certificate**. This creates a 2-year, non-exportable certificate in `CurrentUser\My` and saves the public `.cer` file.
+1. Open the **Settings** tab and click **Generate certificate**. This creates a 2-year self-signed certificate in `CurrentUser\My` and saves the public `.cer` file. Choose the options under **New certificate** first if you do not want the defaults.
 
-   | Option | Key | Signature |
+   | Option | Default | Other choices |
    |---|---|---|
-   | Standard (default) | RSA 2048-bit | SHA-256 |
-   | **Stronger certificate** ticked | RSA 4096-bit | SHA-384 |
+   | RSA key size | 2048-bit | 3072-bit, 4096-bit |
+   | Signature | SHA-256 | SHA-384, SHA-512 |
+   | Exportable private key | Off | On |
 
-   Microsoft Entra ID accepts RSA certificates only. It supports keys longer than 2048 bits and SHA-384 or SHA-512 signatures, and recommends 2048 bits as the best balance of security and performance. See [Create a self-signed public certificate to authenticate your application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-self-signed-certificate). The stronger certificate takes a few seconds longer to generate.
+   Microsoft Entra ID accepts RSA certificates only. It supports keys longer than 2048 bits and SHA-384 or SHA-512 signatures, and recommends 2048 bits as the best balance of security and performance. See [Create a self-signed public certificate to authenticate your application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-self-signed-certificate). Larger keys take longer to generate. Nothing weaker than RSA 2048 with SHA-256 is offered.
+
+   Leave **Exportable private key** off unless the certificate must be moved to another computer. An exportable key can be copied out of the user profile together with the certificate. The app never exports the private key itself; it saves only the public `.cer` file.
 2. Upload the `.cer` file in your app registration under **Certificates & secrets** > **Certificates**.
 
 ### 4. Connect
@@ -114,6 +117,8 @@ Packets are always sent to the Ethernet MAC address of the device. Choose the de
 | UDP port | 9 | 7, 0 |
 | Payload | Standard (102 bytes) | SecureOn, added when a password is set |
 
+**Unicast to the wired IP** uses the wired IP address reported in Intune. It may be out of date or incorrect, for example after a new DHCP lease or a move to another network.
+
 Raw Ethernet frames (EtherType `0x0842`) are not sent, because they need a packet capture driver on Windows.
 
 Wi-Fi is not used. Wi-Fi MAC and wireless IP addresses are not read from Intune, and devices without an Ethernet MAC are not listed.
@@ -125,6 +130,21 @@ Wi-Fi is not used. Wi-Fi MAC and wireless IP addresses are not read from Intune,
 - Windows Fast Startup may prevent waking from shutdown
 - The sender must reach the target subnet. For another VLAN, enter its broadcast address on the **Settings** tab. Routers usually block directed broadcasts unless configured to allow them.
 - Default port is UDP 9. **Reset methods to default** on the **Settings** tab restores the default methods.
+
+## Broadcast address detection
+
+The app detects one broadcast address: on first start, when you click **Detect**, and when you wake devices while the field is empty. On a computer with several network adapters it chooses as follows.
+
+1. Only adapters that are up and have an IPv4 default gateway are considered. Loopback, tunnel and PPP adapters, `169.254.x.x` addresses and /31 or /32 subnets are ignored.
+2. Physical adapters are preferred over VPN and virtual ones (recognised by name, for example Hyper-V, VMware, VirtualBox, WireGuard, AnyConnect).
+3. Wired adapters are preferred over Wi-Fi.
+4. The broadcast address is calculated from the IP address and subnet mask of the adapter that comes first.
+
+The log shows the adapter, address and mask that were used. If two adapters rank the same, for example two wired network cards that both have a gateway, the choice between them is not defined, so check the log and enter the address manually if it is the wrong one. An adapter without a default gateway is never chosen. The interface metric is not used.
+
+## Inventory options
+
+**Devices per Graph batch** (1 to 10) is the number of devices read from Microsoft Graph in one batch request during **Refresh inventory**. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429).
 
 ## Settings and data
 
@@ -163,6 +183,7 @@ Network and inventory options are saved when you click **Apply settings** and wh
 - Never commit private keys (`.pfx`, `.pem`), `settings.json` or `inventory.json`.
 - Grant only the two permissions listed above.
 - Restrict who can use the computer and account that hold the certificate.
+- Keep the private key non-exportable unless you need to move the certificate. Protect any exported `.pfx` file with a strong password and delete it after the import.
 
 ## License
 
