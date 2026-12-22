@@ -10,13 +10,13 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Built-in certificate generation with selectable RSA key size, signature and private key exportability
 - Device list with hostname, primary user (UPN), Ethernet MAC, wired IP, model, OS, OS version and last check-in
 - MAC addresses shown in standard notation with dashes (`AA-BB-CC-DD-EE-FF`)
-- Search across all data columns, and sortable columns
+- Background search across all data columns that does not block typing, and sortable columns
 - Copy any cell, range of cells or the whole table to the clipboard
 - Compact layout that gives most of the window to the device table, with a resizable execution log below it
 - Select all or clear the selection with the tick box in the table header
 - Wake selected devices, with confirmation and cancel
 - Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
-- Automatic broadcast address detection
+- Network adapter selector for computers with several adapters, and automatic broadcast address detection
 - Settings and last inventory saved between restarts, with an unsaved-changes indicator on the **Settings** tab
 - Connection test on startup and when applying settings
 
@@ -94,6 +94,8 @@ A "Sent" entry in the log means the packets left your computer. It does not conf
 
 Type in the search box to filter on any column. A MAC address can be typed with dashes, with colons or without separators.
 
+The search is asynchronous. It starts a quarter of a second after you stop typing and the matching runs in the background, so typing stays responsive with a large inventory. If you keep typing while a search is running, its result is discarded and the search runs again with the new text.
+
 ### Copy
 
 | Action | How |
@@ -131,16 +133,27 @@ Wi-Fi is not used. Wi-Fi MAC and wireless IP addresses are not read from Intune,
 - The sender must reach the target subnet. For another VLAN, enter its broadcast address on the **Settings** tab. Routers usually block directed broadcasts unless configured to allow them.
 - Default port is UDP 9. **Reset methods to default** on the **Settings** tab restores the default methods.
 
-## Broadcast address detection
+## Network adapter and broadcast address
 
-The app detects one broadcast address: on first start, when you click **Detect**, and when you wake devices while the field is empty. On a computer with several network adapters it chooses as follows.
+On a computer with several network adapters, choose the one to send from under **Network adapter** on the **Settings** tab. The list shows every connected IPv4 adapter with its address, subnet mask and broadcast address.
+
+| Selection | Packets leave through | Broadcast address |
+|---|---|---|
+| **Automatic** (default) | The route Windows chooses | Detected from the best adapter |
+| A specific adapter | That adapter | Filled in from that adapter when you select it |
+
+Selecting an adapter fills in its broadcast address. You can still type another address. The selection takes effect with **Apply settings** or the next wake. **Detect** reloads the adapter list and fills in the broadcast address of the selected adapter.
+
+For **Automatic**, the best adapter is chosen as follows.
 
 1. Only adapters that are up and have an IPv4 default gateway are considered. Loopback, tunnel and PPP adapters, `169.254.x.x` addresses and /31 or /32 subnets are ignored.
 2. Physical adapters are preferred over VPN and virtual ones (recognised by name, for example Hyper-V, VMware, VirtualBox, WireGuard, AnyConnect).
 3. Wired adapters are preferred over Wi-Fi.
-4. The broadcast address is calculated from the IP address and subnet mask of the adapter that comes first.
+4. If adapters still rank the same, the first by name is used.
 
-The log shows the adapter, address and mask that were used. If two adapters rank the same, for example two wired network cards that both have a gateway, the choice between them is not defined, so check the log and enter the address manually if it is the wrong one. An adapter without a default gateway is never chosen. The interface metric is not used.
+An adapter without a default gateway, for example an isolated management network, is never chosen automatically, but you can select it in the list. The interface metric is not used. The log shows the adapter, address and mask that were used.
+
+If the selected adapter is not connected, for example a dock that is unplugged, it stays in the list as **not connected** and packets use the automatic route until it is back. The log reports this when you wake devices.
 
 ## Inventory options
 
@@ -152,7 +165,7 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, execution log height |
+| `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, network adapter, execution log height |
 | `inventory.json` | Last inventory, including user names and Ethernet MAC addresses |
 
 Wi-Fi options saved by an earlier version are ignored. A saved inventory from an earlier version is shown without its Wi-Fi data and without devices that have no Ethernet MAC, and with dashes in the MAC addresses.
@@ -168,7 +181,8 @@ Network and inventory options are saved when you click **Apply settings** and wh
 | A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
 | **Unsaved changes** stays after **Apply settings** | The connection test failed, so the connection values were not saved. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
-| Wrong broadcast address | Click **Detect** or enter it manually. |
+| Wrong broadcast address | Select the right **Network adapter**, click **Detect**, or enter the address manually. |
+| Packets leave through the wrong network | Select the adapter under **Network adapter** instead of **Automatic**. |
 
 ## Limitations
 

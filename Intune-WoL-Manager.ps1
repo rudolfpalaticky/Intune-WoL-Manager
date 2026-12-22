@@ -34,6 +34,10 @@ $script:Config = [ordered]@{
     # IPv4 adapter with a default gateway.
     BroadcastAddress        = ""
 
+    # Network adapter used for sending (its interface ID). Blank = automatic.
+    AdapterId               = ""
+    AdapterName             = ""
+
     WindowsOnly             = $true
     DevicesPerBatch         = 10       # 2 requests/device; Graph max is 20
     SecureOn                = ""       # optional SecureOn password, 8 or 12 hex digits
@@ -232,6 +236,31 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="Margin" Value="5"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Padding" Value="9,6"/>
+      <Setter Property="Foreground" Value="#E5E7EB"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="#273449"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="#1E4E79"/>
+                <Setter TargetName="Row" Property="BorderBrush" Value="#38BDF8"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="RadioButton">
       <Setter Property="Foreground" Value="#E5E7EB"/>
       <Setter Property="Margin" Value="5,5,16,5"/>
@@ -413,10 +442,26 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock Text="Generate certificate creates a 2-year self-signed RSA certificate in CurrentUser\My and saves only the public .cer file for upload to the Entra app registration. These options apply to the next certificate you generate. Microsoft Entra ID accepts RSA certificates only and recommends 2048-bit; larger keys take longer to generate. Leave the private key non-exportable unless the certificate must be moved to another computer: an exportable key can be copied out of this user profile together with the certificate." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,10"/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+            <TextBlock Text="Network adapter" Foreground="#9CA3AF"/>
+            <ListBox x:Name="AdapterList" Margin="0,4,0,4" Background="#111827" BorderBrush="#475569" BorderThickness="1"
+                     SelectionMode="Single" HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Detail}" Foreground="#9CA3AF" FontSize="12" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
+                       Text="Packets are sent through the selected adapter, and selecting one fills in its broadcast address. Automatic lets Windows choose the route and detects the broadcast address from the best adapter: one with a default gateway, physical before VPN or virtual, wired before Wi-Fi."/>
             <TextBlock Text="Broadcast address" Foreground="#9CA3AF"/>
             <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
               <TextBox x:Name="BroadcastBox" Width="180"/>
-              <Button x:Name="DetectButton" Content="Detect" Margin="8,0,0,0"/>
+              <Button x:Name="DetectButton" Content="Detect" Margin="8,0,0,0"
+                      ToolTip="Reload the adapter list and fill in the broadcast address of the selected adapter"/>
             </StackPanel>
             <TextBlock Text="Magic packet methods" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0"/>
             <TextBlock Text="Packets are always sent to the Ethernet MAC address of the device." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,2"/>
@@ -495,7 +540,7 @@ $controlNames = @(
     "ConnectionDot","ConnectionText",
     "SearchBox","RefreshButton","DeviceCountText",
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","LogRow",
-    "BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
+    "AdapterList","BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
     "StatusText","BusyProgress","CancelButton","DetectButton"
@@ -514,9 +559,9 @@ $script:WorkerKind = $null
 $script:WorkerTimer = [Windows.Threading.DispatcherTimer]::new()
 $script:WorkerTimer.Interval = [TimeSpan]::FromMilliseconds(400)
 
-# Directed broadcast of the best local adapter. Uses .NET, so it needs no NetTCPIP cmdlets.
-# Adapters need a default gateway; physical adapters win over VPN/virtual ones, wired over Wi-Fi.
-function Get-LocalBroadcastInfo {
+# Local IPv4 adapters, best first. Uses .NET, so it needs no NetTCPIP cmdlets.
+# Order: with a default gateway, physical before VPN/virtual, wired before Wi-Fi, then by name.
+function Get-LocalAdapters {
     $virtual = 'VPN|Virtual|Hyper-V|VMware|VirtualBox|TAP-|Wintun|WireGuard|Fortinet|AnyConnect|PANGP'
 
     $candidates = foreach ($nic in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
@@ -527,7 +572,6 @@ function Get-LocalBroadcastInfo {
         $gateway = @($properties.GatewayAddresses | Where-Object {
             "$($_.Address.AddressFamily)" -eq "InterNetwork" -and "$($_.Address)" -ne "0.0.0.0"
         })
-        if (-not $gateway) { continue }
 
         foreach ($unicast in $properties.UnicastAddresses) {
             if ("$($unicast.Address.AddressFamily)" -ne "InterNetwork") { continue }
@@ -542,23 +586,87 @@ function Get-LocalBroadcastInfo {
             for ($i = 0; $i -lt 4; $i++) { $broadcast[$i] = [byte]($ip[$i] -bor (255 -bxor $mask[$i])) }
 
             [PSCustomObject]@{
-                Broadcast = [System.Net.IPAddress]::new($broadcast).ToString()
-                Address   = "$($unicast.Address)"
-                Mask      = "$($unicast.IPv4Mask)"
-                Adapter   = $nic.Name
-                IsVirtual = "$($nic.Name) $($nic.Description)" -match $virtual
-                IsWired   = "$($nic.NetworkInterfaceType)" -like "*Ethernet*"
+                Id         = "$($nic.Id)"
+                Broadcast  = [System.Net.IPAddress]::new($broadcast).ToString()
+                Address    = "$($unicast.Address)"
+                Mask       = "$($unicast.IPv4Mask)"
+                Adapter    = $nic.Name
+                HasGateway = $gateway.Count -gt 0
+                IsVirtual  = "$($nic.Name) $($nic.Description)" -match $virtual
+                IsWired    = "$($nic.NetworkInterfaceType)" -like "*Ethernet*"
+                IsWireless = "$($nic.NetworkInterfaceType)" -like "Wireless*"
             }
         }
     }
 
-    $best = $candidates |
-        Sort-Object @{Expression = { $_.IsVirtual }}, @{Expression = { -not $_.IsWired }} |
-        Select-Object -First 1
+    return @($candidates | Sort-Object @{Expression = { -not $_.HasGateway }}, @{Expression = { $_.IsVirtual }},
+        @{Expression = { -not $_.IsWired }}, Adapter, Address)
+}
+
+# Automatic choice: the best adapter that has a default gateway.
+function Get-LocalBroadcastInfo {
+    $best = @(Get-LocalAdapters) | Where-Object { $_.HasGateway } | Select-Object -First 1
     if (-not $best) {
-        throw "No active IPv4 adapter with a default gateway was found. Enter the broadcast address manually."
+        throw "No active IPv4 adapter with a default gateway was found. Select an adapter or enter the broadcast address manually."
     }
     return $best
+}
+
+# Fills the adapter selector on the Settings tab. An adapter that was selected but is
+# no longer connected (a dock, for example) stays in the list, so the choice is not lost.
+$script:AdapterNames = @{}
+$script:AdapterListLoading = $false
+
+function Update-AdapterList {
+    param([string]$SelectId)
+
+    $script:AdapterListLoading = $true
+    try {
+        $items = [System.Collections.Generic.List[object]]::new()
+        $items.Add([PSCustomObject]@{
+            Id = ""; Label = "Automatic"; Info = $null
+            Detail = "Windows chooses the route. The broadcast address comes from the best adapter."
+        })
+
+        $adapters = @()
+        try { $adapters = @(Get-LocalAdapters) } catch {}
+        foreach ($adapter in $adapters) {
+            $kind = if ($adapter.IsWired) { "wired" } elseif ($adapter.IsWireless) { "Wi-Fi" } else { "other" }
+            if ($adapter.IsVirtual) { $kind += ", VPN or virtual" }
+            $detail = "$($adapter.Address) / $($adapter.Mask) · broadcast $($adapter.Broadcast)"
+            if (-not $adapter.HasGateway) { $detail += " · no default gateway" }
+            $script:AdapterNames[$adapter.Id] = $adapter.Adapter
+            $items.Add([PSCustomObject]@{ Id = $adapter.Id; Label = "$($adapter.Adapter) ($kind)"; Detail = $detail; Info = $adapter })
+        }
+
+        $pick = $items[0]
+        if ($SelectId) {
+            $pick = $null
+            foreach ($item in $items) { if ($item.Id -eq $SelectId) { $pick = $item; break } }
+            if (-not $pick) {
+                $name = if ($script:AdapterNames[$SelectId]) { $script:AdapterNames[$SelectId] }
+                    elseif ($script:Config.AdapterName) { $script:Config.AdapterName } else { "Saved adapter" }
+                $script:AdapterNames[$SelectId] = $name
+                $pick = [PSCustomObject]@{
+                    Id = $SelectId; Label = "$name (not connected)"; Info = $null
+                    Detail = "Packets use the automatic route until this adapter is connected again."
+                }
+                $items.Add($pick)
+            }
+        }
+        $AdapterList.ItemsSource = $items
+        $AdapterList.SelectedItem = $pick
+    }
+    finally {
+        $script:AdapterListLoading = $false
+    }
+}
+
+# The adapter selected on the Settings tab, or the automatic choice if none is selected or it is not connected.
+function Get-ActiveAdapterInfo {
+    $item = $AdapterList.SelectedItem
+    if ($item -and $item.Info) { return $item.Info }
+    return Get-LocalBroadcastInfo
 }
 
 # ============================== PERSISTENT SETTINGS ==============================
@@ -605,6 +713,10 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
         }
         # missing or invalid options keep their defaults
         if (Test-BroadcastAddress $saved.BroadcastAddress) { $script:Config.BroadcastAddress = [string]$saved.BroadcastAddress }
+        if ($saved.AdapterId) {
+            $script:Config.AdapterId = [string]$saved.AdapterId
+            $script:Config.AdapterName = [string]$saved.AdapterName
+        }
         if ($saved.DevicesPerBatch -as [int]) {
             $script:Config.DevicesPerBatch = [Math]::Min(10, [Math]::Max(1, [int]$saved.DevicesPerBatch))
         }
@@ -635,6 +747,8 @@ function Save-Settings {
 
     $broadcast = $BroadcastBox.Text.Trim()
     $data.BroadcastAddress = if (Test-BroadcastAddress $broadcast) { $broadcast } else { "" }
+    $data.AdapterId = "$($AdapterList.SelectedItem.Id)"
+    $data.AdapterName = if ($data.AdapterId) { "$($script:AdapterNames[$data.AdapterId])" } else { "" }
     $batch = $BatchBox.Text.Trim() -as [int]
     $data.DevicesPerBatch = if ($batch) { [Math]::Min(10, [Math]::Max(1, $batch)) } else { $script:Config.DevicesPerBatch }
     $data.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
@@ -659,7 +773,7 @@ function Save-ConnectionSettings {
 # Unsaved-changes indicator. The options and the connection values are tracked separately,
 # because the connection values are only saved after a successful connection test.
 function Get-OptionState {
-    $values = @($BroadcastBox.Text.Trim(), $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
+    $values = @("$($AdapterList.SelectedItem.Id)", $BroadcastBox.Text.Trim(), $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
     foreach ($name in $script:MethodNames) { $values += [bool](Get-Variable $name -ValueOnly).IsChecked }
     return $values -join "|"
 }
@@ -690,9 +804,10 @@ function Set-ConnectionStatus {
 # Populate settings. If no broadcast address was explicitly configured,
 # calculate it automatically from the active IPv4 address and subnet prefix.
 $script:DetectionMessage = $null
+Update-AdapterList -SelectId $Config.AdapterId
 if ([string]::IsNullOrWhiteSpace($Config.BroadcastAddress)) {
     try {
-        $detected = Get-LocalBroadcastInfo
+        $detected = Get-ActiveAdapterInfo
         $Config.BroadcastAddress = $detected.Broadcast
         $script:DetectionMessage = "Detected $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'; broadcast $($detected.Broadcast)."
     }
@@ -743,30 +858,132 @@ function Update-DeviceCount {
     $DeviceCountText.Text = "$($script:Inventory.Count) devices with an Ethernet MAC address"
 }
 
-function Refresh-GridFilter {
-    $term = $SearchBox.Text
+# ---- Asynchronous search ----
+# Typing never waits for the search. The search starts shortly after the last key press and the
+# matching runs on a background runspace; only showing the result happens on the UI thread.
+# A result for text that has changed in the meantime is discarded and the search runs again.
+
+$script:SearchColumns = "DeviceName","PrimaryUser","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn"
+$script:SearchTexts = [string[]]::new(0)     # one line of text per device, all data columns
+$script:SearchMacs = [string[]]::new(0)      # MAC without separators
+$script:SearchVersion = 0                    # changes whenever the inventory changes
+$script:SearchHits = $null                   # row numbers that match; $null = no filter
+$script:SearchJob = $null
+$script:SearchAgain = $false
+$script:SearchRunspace = [runspacefactory]::CreateRunspace()
+$script:SearchRunspace.Open()
+$script:SearchDelay = [Windows.Threading.DispatcherTimer]::new()
+$script:SearchDelay.Interval = [TimeSpan]::FromMilliseconds(250)
+$script:SearchPoll = [Windows.Threading.DispatcherTimer]::new()
+$script:SearchPoll.Interval = [TimeSpan]::FromMilliseconds(40)
+
+$script:SearchCode = {
+    param([string[]]$texts, [string[]]$macs, [string]$term, [string]$hex)
+    $hits = [System.Collections.Generic.List[int]]::new()
+    $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+    for ($i = 0; $i -lt $texts.Length; $i++) {
+        # plain text match (no wildcards) against every data column
+        if ($texts[$i].IndexOf($term, $ignoreCase) -ge 0) { $hits.Add($i) }
+        # also accept a MAC typed without separators or as AA:BB:CC
+        elseif ($hex -and $macs[$i].IndexOf($hex, $ignoreCase) -ge 0) { $hits.Add($i) }
+    }
+    return ,$hits.ToArray()
+}
+
+# Call after the inventory changes: numbers the rows and rebuilds the text that is searched.
+function Update-SearchIndex {
+    $count = $script:Inventory.Count
+    $texts = [string[]]::new($count)
+    $macs = [string[]]::new($count)
+    $row = 0
+    foreach ($item in $script:Inventory) {
+        $texts[$row] = @(foreach ($name in $script:SearchColumns) { "$($item.$name)" }) -join "`n"
+        $macs[$row] = "$($item.EthernetMAC)" -replace '-',''
+        $item | Add-Member -NotePropertyName RowId -NotePropertyValue $row -Force
+        $row++
+    }
+    $script:SearchTexts = $texts
+    $script:SearchMacs = $macs
+    $script:SearchVersion++
+    # row numbers of an earlier inventory mean nothing now
+    $script:SearchHits = $null
+    Start-Search
+}
+
+function Start-Search {
+    $script:SearchDelay.Stop()
+    # one search at a time; the running one restarts when it finishes
+    if ($script:SearchJob) { $script:SearchAgain = $true; return }
+
+    $term = $SearchBox.Text.Trim()
+    if (-not $term) {
+        $script:SearchHits = $null
+        Show-SearchResult
+        return
+    }
+    $hex = $term -replace '[:\-\s]',''
+    if ($hex -notmatch '^[0-9A-Fa-f]{2,12}$') { $hex = "" }
+
+    $search = [powershell]::Create()
+    $search.Runspace = $script:SearchRunspace
+    [void]$search.AddScript($script:SearchCode.ToString())
+    [void]$search.AddArgument($script:SearchTexts)
+    [void]$search.AddArgument($script:SearchMacs)
+    [void]$search.AddArgument($term)
+    [void]$search.AddArgument($hex)
+    $script:SearchJob = @{ Shell = $search; Handle = $search.BeginInvoke(); Term = $term; Version = $script:SearchVersion }
+    $script:SearchPoll.Start()
+}
+
+function Show-SearchResult {
     $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($script:Inventory)
-    if ([string]::IsNullOrWhiteSpace($term)) {
+    $hits = $script:SearchHits
+    if ($null -eq $hits) {
         $view.Filter = $null
     }
     else {
         $view.Filter = {
             param($item)
-            # plain text match (no wildcards) against every data column
-            foreach ($name in "DeviceName","PrimaryUser","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn") {
-                if ("$($item.$name)".IndexOf($term, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
-            }
-            # also accept a MAC typed without separators or as AA:BB:CC
-            $hex = $term -replace '[:\-\s]',''
-            if ($hex -match '^[0-9A-Fa-f]{2,12}$') {
-                return ("$($item.EthernetMAC)" -replace '-','') -like "*$hex*"
-            }
-            return $false
+            return $hits.Contains([int]$item.RowId)
         }.GetNewClosure()
     }
     $view.Refresh()
     Update-SelectAllBox
 }
+
+$script:SearchDelay.Add_Tick({ Start-Search })
+
+$script:SearchPoll.Add_Tick({
+    $job = $script:SearchJob
+    if (-not $job) { $script:SearchPoll.Stop(); return }
+    if (-not $job.Handle.IsCompleted) { return }
+
+    $script:SearchPoll.Stop()
+    $script:SearchJob = $null
+    $rows = $null
+    try {
+        $output = @($job.Shell.EndInvoke($job.Handle))
+        if ($output.Count -gt 0) { $rows = [int[]]@($output[0]) } else { $rows = [int[]]::new(0) }
+    }
+    catch {
+        Add-Log "Search failed: $($_.Exception.Message)" "WARN"
+    }
+    finally {
+        $job.Shell.Dispose()
+    }
+
+    # the text or the inventory changed while searching: search again
+    if ($script:SearchAgain -or $job.Term -cne $SearchBox.Text.Trim() -or $job.Version -ne $script:SearchVersion) {
+        $script:SearchAgain = $false
+        Start-Search
+        return
+    }
+    if ($null -eq $rows) { return }
+    $hits = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($row in $rows) { [void]$hits.Add($row) }
+    $script:SearchHits = $hits
+    Show-SearchResult
+})
 
 # Header checkbox: ticked when every row shown is ticked, a dash when only some devices are.
 function Update-SelectAllBox {
@@ -869,7 +1086,7 @@ function Save-InventoryCache {
         [ordered]@{
             TenantId = $script:Config.TenantId
             SavedAt  = (Get-Date).ToString("o")
-            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, WiFiMAC, WirelessIP)
+            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, RowId, WiFiMAC, WirelessIP)
         } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temp -Encoding utf8
         Move-Item -LiteralPath $temp -Destination $script:CachePath -Force
     }
@@ -893,6 +1110,7 @@ function Import-InventoryCache {
             $script:Inventory.Add($item)
         }
         Update-DeviceCount
+        Update-SearchIndex
         $when = ([datetime]$cache.SavedAt).ToString("g")
         $DeviceCountText.Text += " (saved inventory from $when)"
         Add-Log "Loaded $($script:Inventory.Count) devices from the inventory saved $when."
@@ -958,7 +1176,7 @@ $script:WorkerTimer.Add_Tick({
                 }
             }
             Update-DeviceCount
-            Refresh-GridFilter
+            Update-SearchIndex
             Set-GridSort $sort
             Update-ColumnWidths
             Add-Log "Inventory loaded: $($script:Inventory.Count) devices." "SUCCESS"
@@ -1266,7 +1484,19 @@ $script:WakeWorkerCode = {
                 }
             })
 
-            $udp = [System.Net.Sockets.UdpClient]::new()
+            # bind to the selected adapter; without one, Windows chooses the route
+            $note = ""
+            if ($cfg.SourceAddress) {
+                try {
+                    $udp = [System.Net.Sockets.UdpClient]::new(
+                        [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Parse($cfg.SourceAddress), 0))
+                }
+                catch {
+                    $udp = $null
+                    $note = "(adapter address $($cfg.SourceAddress) could not be used; sent by the automatic route)"
+                }
+            }
+            if (-not $udp) { $udp = [System.Net.Sockets.UdpClient]::new() }
             $udp.EnableBroadcast = $true
             # each packet variant is sent once
             foreach ($packet in $packets) {
@@ -1291,6 +1521,7 @@ $script:WakeWorkerCode = {
                 elseif ($sent -eq 0) { "Failed: nothing sent" }
                 else { "Sent $sent packets to $($macList[0])" }
             if ($rejected -gt 0) { $errorMessage = "($rejected refused by the system: $errorMessage)" }
+            if ($note) { $errorMessage = "$note $errorMessage".Trim() }
         }
         catch {
             $packetStatus = "Failed"
@@ -1316,7 +1547,11 @@ $script:WakeWorkerCode = {
 
 # ============================== EVENTS ==============================
 
-$SearchBox.Add_TextChanged({ Refresh-GridFilter })
+# restart the short delay on every key press; the search itself runs in the background
+$SearchBox.Add_TextChanged({
+    $script:SearchDelay.Stop()
+    $script:SearchDelay.Start()
+})
 
 $RefreshButton.Add_Click({
     if ($TenantBox.Text -match '^YOUR-' -or $ClientBox.Text -match '^YOUR-' -or $ThumbBox.Text -match '^YOUR-') {
@@ -1381,6 +1616,7 @@ $SaveSettingsButton.Add_Click({
         $script:Config.ClientId = $ClientBox.Text.Trim()
         $script:Config.CertificateThumbprint = $ThumbBox.Text.Trim()
         $script:Config.BroadcastAddress = $BroadcastBox.Text.Trim()
+        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         if ($script:Config.BroadcastAddress -and -not (Test-BroadcastAddress $script:Config.BroadcastAddress)) {
             throw "Broadcast address must be an IPv4 address, for example 192.168.1.255."
         }
@@ -1449,11 +1685,12 @@ function Invoke-WakeSelection {
 
     try {
         $script:Config.BroadcastAddress = $BroadcastBox.Text.Trim()
+        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
         Read-MethodOptions
         if ([string]::IsNullOrWhiteSpace($script:Config.BroadcastAddress)) {
-            $script:Config.BroadcastAddress = (Get-LocalBroadcastInfo).Broadcast
+            $script:Config.BroadcastAddress = (Get-ActiveAdapterInfo).Broadcast
             $BroadcastBox.Text = $script:Config.BroadcastAddress
         }
     }
@@ -1477,22 +1714,68 @@ function Invoke-WakeSelection {
         Add-Log "Another operation is already running." "WARN"
         return
     }
+    # Send through the selected adapter, using the address it has right now.
+    $cfg.SourceAddress = ""
+    if ($script:Config.AdapterId) {
+        $live = $null
+        try { $live = @(Get-LocalAdapters) | Where-Object { $_.Id -eq $script:Config.AdapterId } | Select-Object -First 1 } catch {}
+        if ($live) {
+            $cfg.SourceAddress = $live.Address
+            Add-Log "Sending through adapter '$($live.Adapter)' ($($live.Address))."
+        }
+        else {
+            Add-Log "The selected adapter is not connected. Windows chooses the route." "WARN"
+        }
+    }
     $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
     Start-Worker -Kind "Wake" -Code $script:WakeWorkerCode -Arguments @($cfg,@($Devices),$script:CancelState)
     $CancelButton.IsEnabled = $true
 }
 
+# Detect reloads the adapter list and fills in the broadcast address of the selected adapter.
 $DetectButton.Add_Click({
     try {
-        $detected = Get-LocalBroadcastInfo
+        Update-AdapterList -SelectId "$($AdapterList.SelectedItem.Id)"
+        $selected = $AdapterList.SelectedItem
+        if ($selected.Id -and -not $selected.Info) {
+            throw "The selected adapter is not connected. Select another adapter or Automatic."
+        }
+        $detected = Get-ActiveAdapterInfo
         $BroadcastBox.Text = $detected.Broadcast
-        $script:Config.BroadcastAddress = $detected.Broadcast
         Add-Log "Detected $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'; broadcast $($detected.Broadcast)."
     }
     catch {
         Add-Log $_.Exception.Message "ERROR"
         [System.Windows.MessageBox]::Show($_.Exception.Message,"Detection failed") | Out-Null
     }
+    Update-PendingState
+})
+
+# Selecting an adapter fills in its broadcast address. It takes effect with Apply settings or the next wake.
+$AdapterList.Add_SelectionChanged({
+    if ($script:AdapterListLoading) { return }
+    $selected = $AdapterList.SelectedItem
+    if (-not $selected) { return }
+    try {
+        if ($selected.Info -or -not $selected.Id) {
+            $detected = Get-ActiveAdapterInfo
+            $BroadcastBox.Text = $detected.Broadcast
+            Add-Log "Adapter '$($selected.Label)': broadcast $($detected.Broadcast) from $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'."
+        }
+    }
+    catch {
+        Add-Log $_.Exception.Message "WARN"
+    }
+    Update-PendingState
+})
+
+# The list never scrolls itself, so pass the mouse wheel on to the Settings page.
+$AdapterList.Add_PreviewMouseWheel({
+    param($source, $e)
+    $e.Handled = $true
+    $wheel = [System.Windows.Input.MouseWheelEventArgs]::new($e.MouseDevice, $e.Timestamp, $e.Delta)
+    $wheel.RoutedEvent = [System.Windows.UIElement]::MouseWheelEvent
+    $AdapterList.Parent.RaiseEvent($wheel)
 })
 
 $CancelButton.Add_Click({
@@ -1584,6 +1867,9 @@ $Window.Add_Closing({
 })
 
 $Window.Add_Closed({
+    $script:SearchDelay.Stop()
+    $script:SearchPoll.Stop()
+    try { $script:SearchRunspace.Dispose() } catch {}
     if ($script:Worker) {
         try { $script:Worker.Stop() } catch {}
         try { $script:Worker.Dispose() } catch {}
