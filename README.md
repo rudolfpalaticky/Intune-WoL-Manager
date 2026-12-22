@@ -1,18 +1,18 @@
 # Intune WoL Manager
 
-A Windows desktop app (PowerShell + WPF) that loads devices with an Ethernet MAC address from Microsoft Intune and wakes selected machines with Wake-on-LAN.
+A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet and Wi-Fi MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
 
 ![Intune WoL Manager device list](docs/screenshot.png)
 
 ## Features
 
 - Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
-- Device list with hostname, primary user (UPN), Ethernet MAC, model, OS, OS version and last check-in
-- Search across all data columns, sortable columns, and sort order kept after refresh
+- Device list with hostname, primary user (UPN), Ethernet MAC, Wi-Fi MAC, wired IP, wireless IP, model, OS, OS version and last check-in
+- Search across all data columns, and sortable columns
 - Wake selected devices, with confirmation and cancel
-- Built-in magic packet, no external Wake-on-LAN tool
+- Built-in magic packet with selectable methods, and no external tool
 - Automatic broadcast address detection
-- Last inventory loaded at startup
+- Settings and last inventory saved between restarts
 - Connection test on startup and when applying settings
 
 ## Requirements
@@ -35,7 +35,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with an Ethernet MAC
 
 | Permission | Used for |
 |---|---|
-| `DeviceManagementManagedDevices.Read.All` | Devices and Ethernet MAC addresses |
+| `DeviceManagementManagedDevices.Read.All` | Devices, MAC and IP addresses |
 | `User.Read.All` | Primary user |
 
 4. Click **Grant admin consent**.
@@ -57,7 +57,7 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 ### 4. Connect
 
-Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The values are saved only if the connection test succeeds.
+Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection values are saved only if the connection test succeeds.
 
 ## Usage
 
@@ -67,7 +67,20 @@ Enter the tenant ID, client ID and certificate thumbprint, then click **Apply se
 
 **Cancel wake** stops further packets. Packets already sent cannot be recalled.
 
-"Packet Sent" in the log means the packet left your computer. It does not confirm that the device woke up.
+A "Sent" entry in the log means the packets left your computer. It does not confirm that the device woke up.
+
+## Magic packet methods
+
+Choose the methods on the **Settings** tab. One packet is sent for every enabled combination.
+
+| Item | Enabled by default | Optional |
+|---|---|---|
+| MAC address | Ethernet | Wi-Fi |
+| Destination | Subnet broadcast address | `255.255.255.255`, unicast to the wired IP, unicast to the wireless IP |
+| UDP port | 9 | 7, 0 |
+| Payload | Standard (102 bytes) | SecureOn, added when a password is set |
+
+Raw Ethernet frames (EtherType `0x0842`) are not sent, because they need a packet capture driver on Windows.
 
 ## Network and device requirements for Wake-on-LAN
 
@@ -75,7 +88,7 @@ Enter the tenant ID, client ID and certificate thumbprint, then click **Apply se
 - Device connected by Ethernet and powered
 - Windows Fast Startup may prevent waking from shutdown
 - The sender must reach the target subnet. For another VLAN, enter its broadcast address on the **Settings** tab. Routers usually block directed broadcasts unless configured to allow them.
-- Default port is UDP 9
+- Default port is UDP 9. **Reset methods to default** on the **Settings** tab restores the default methods.
 
 ## Settings and data
 
@@ -83,10 +96,10 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Tenant ID, client ID, certificate thumbprint |
+| `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option |
 | `inventory.json` | Last inventory, including user names and MAC addresses |
 
-Broadcast address, port, batch size and the **Windows only** option are not saved between restarts.
+Network and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods and detects the broadcast address. After that it uses the saved values, so click **Detect** if you move to another network.
 
 ## Troubleshooting
 
@@ -94,14 +107,16 @@ Broadcast address, port, batch size and the **Windows only** option are not save
 |---|---|
 | Connection failed | Tenant and client ID, uploaded certificate, admin consent. A new certificate can take a few minutes to work. |
 | Primary user error 403 | `User.Read.All` added as **Application** permission with admin consent, then restart the app. |
-| A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
+| A device is missing | It needs an Ethernet or Wi-Fi MAC in Intune. **Windows only** is enabled by default. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
 | Wrong broadcast address | Click **Detect** or enter it manually. |
 
 ## Limitations
 
 - Uses the Microsoft Graph `beta` endpoint, which can change without notice.
-- Intune may not list every network adapter, such as docks or USB adapters.
+- Intune provides at most one Ethernet and one Wi-Fi MAC per device here, so docks, USB adapters and second network ports may be missing.
+- **Wired IP** and **Wireless IP** are what Intune last recorded. They can be empty or out of date.
+- Waking over Wi-Fi usually does not work with magic packets.
 - Inventory is only as current as the last refresh and device check-in.
 
 ## Security

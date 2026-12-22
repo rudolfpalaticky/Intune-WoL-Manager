@@ -33,10 +33,21 @@ $script:Config = [ordered]@{
     # Optional. Leave blank to calculate the broadcast for the first active
     # IPv4 adapter with a default gateway.
     BroadcastAddress        = ""
-    UdpPort                 = 9
 
     WindowsOnly             = $true
     DevicesPerBatch         = 10       # 2 requests/device; Graph max is 20
+    SecureOn                = ""       # optional SecureOn password, 8 or 12 hex digits
+
+    # Magic packet methods. Defaults: Ethernet MAC, subnet broadcast, UDP port 9.
+    SendEthernetMac         = $true
+    SendWiFiMac             = $false
+    SendSubnetBroadcast     = $true
+    SendLimitedBroadcast    = $false
+    SendUnicastWired        = $false
+    SendUnicastWireless     = $false
+    SendPort9               = $true
+    SendPort7               = $false
+    SendPort0               = $false
 }
 
 # ============================== PRE-FLIGHT ==============================
@@ -108,13 +119,52 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="CaretBrush" Value="White"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
+    <Style x:Key="CellText" TargetType="TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+    <Style x:Key="CellHost" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+    <Style x:Key="CellUser" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+      <Setter Property="Foreground" Value="#7DD3FC"/>
+      <Style.Triggers>
+        <Trigger Property="Text" Value="No primary user assigned">
+          <Setter Property="Foreground" Value="#64748B"/>
+          <Setter Property="FontStyle" Value="Italic"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="CellMac" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+      <Setter Property="FontFamily" Value="Consolas"/>
+      <Setter Property="Foreground" Value="#6EE7B7"/>
+    </Style>
+    <Style x:Key="CellIp" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+      <Setter Property="FontFamily" Value="Consolas"/>
+      <Setter Property="Foreground" Value="#FCD34D"/>
+    </Style>
+    <Style x:Key="CellMuted" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+      <Setter Property="Foreground" Value="#94A3B8"/>
+    </Style>
+    <Style TargetType="DataGridRow">
+      <Setter Property="Background" Value="#172033"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Style.Triggers>
+        <Trigger Property="AlternationIndex" Value="1">
+          <Setter Property="Background" Value="#1D2940"/>
+        </Trigger>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#2A3A58"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
     <Style TargetType="DataGrid">
       <Setter Property="Background" Value="#172033"/>
       <Setter Property="Foreground" Value="#E5E7EB"/>
       <Setter Property="BorderBrush" Value="#374151"/>
-      <Setter Property="RowBackground" Value="#1B2638"/>
-      <Setter Property="AlternatingRowBackground" Value="#202D42"/>
-      <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+      <Setter Property="GridLinesVisibility" Value="Vertical"/>
+      <Setter Property="VerticalGridLinesBrush" Value="#2F3D5A"/>
       <Setter Property="HorizontalGridLinesBrush" Value="#334155"/>
       <Setter Property="HeadersVisibility" Value="Column"/>
       <Setter Property="CanUserAddRows" Value="False"/>
@@ -124,22 +174,23 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="IsReadOnly" Value="True"/>
     </Style>
     <Style TargetType="DataGridColumnHeader">
-      <Setter Property="Background" Value="#334155"/>
-      <Setter Property="Foreground" Value="#F9FAFB"/>
-      <Setter Property="Padding" Value="8"/>
-      <Setter Property="BorderBrush" Value="#475569"/>
+      <Setter Property="Background" Value="#0F172A"/>
+      <Setter Property="Foreground" Value="#CBD5E1"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="8,10"/>
+      <Setter Property="BorderBrush" Value="#38BDF8"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="DataGridColumnHeader">
             <Grid>
               <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="0,0,1,1" Padding="{TemplateBinding Padding}">
-                <DockPanel>
-                  <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Foreground="#38BDF8" Margin="6,0,0,0"
-                             VerticalAlignment="Center" Visibility="Collapsed"/>
+                      BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
+                <StackPanel Orientation="Horizontal">
                   <ContentPresenter VerticalAlignment="Center"/>
-                </DockPanel>
+                  <TextBlock x:Name="Arrow" Foreground="#38BDF8" Margin="6,0,0,0"
+                             VerticalAlignment="Center" Visibility="Collapsed"/>
+                </StackPanel>
               </Border>
               <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Width="6" Cursor="SizeWE" Opacity="0"/>
               <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Width="6" Cursor="SizeWE" Opacity="0"/>
@@ -159,8 +210,23 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       </Setter>
     </Style>
     <Style TargetType="DataGridCell">
-      <Setter Property="Padding" Value="7,5"/>
+      <Setter Property="Padding" Value="8,5"/>
       <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#1E4E79"/>
+          <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#E5E7EB"/>
@@ -262,9 +328,11 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <Button x:Name="RefreshButton" Content="Refresh inventory" Width="160" Margin="10,0,0,0"/>
           </DockPanel>
           <TextBlock Grid.Row="1" x:Name="DeviceCountText" Text="No inventory loaded" Foreground="#9CA3AF" Margin="3,0,0,7"/>
-          <DataGrid x:Name="DeviceGrid" Grid.Row="2" AlternationCount="2">
+          <DataGrid x:Name="DeviceGrid" Grid.Row="2" AlternationCount="2"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.CanContentScroll="True">
             <DataGrid.Columns>
-              <DataGridTemplateColumn Header="Select" Width="70" CanUserSort="False">
+              <DataGridTemplateColumn Header="Select" Width="62" CanUserSort="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -272,13 +340,16 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTextColumn Header="Hostname" Binding="{Binding DeviceName}" Width="160"/>
-              <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="240"/>
-              <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="145"/>
-              <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="180"/>
-              <DataGridTextColumn Header="OS" Binding="{Binding OperatingSystem}" Width="90"/>
-              <DataGridTextColumn Header="OS version" Binding="{Binding OSVersion}" Width="130"/>
-              <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="*" MinWidth="130"/>
+              <DataGridTextColumn Header="Hostname" Binding="{Binding DeviceName}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellHost}"/>
+              <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
+              <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
+              <DataGridTextColumn Header="Wi-Fi MAC" Binding="{Binding WiFiMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
+              <DataGridTextColumn Header="Wired IP" Binding="{Binding WiredIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
+              <DataGridTextColumn Header="Wireless IP" Binding="{Binding WirelessIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
+              <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="OS" Binding="{Binding OperatingSystem}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="OS version" Binding="{Binding OSVersion}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
             </DataGrid.Columns>
           </DataGrid>
           <DockPanel Grid.Row="3" Margin="0,10,0,0">
@@ -310,7 +381,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <Button x:Name="GenerateCertificateButton" Content="Generate certificate" DockPanel.Dock="Right" Margin="8,0,0,0" Background="#065F46"/>
               <TextBox x:Name="ThumbBox"/>
             </DockPanel>
-            <TextBlock Text="Generates a 2-year RSA-2048 self-signed certificate in CurrentUser\My and exports the public .cer file for upload to the Entra app registration." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <TextBlock Text="Generates a 2-year RSA-2048 self-signed certificate in CurrentUser\My with a non-exportable private key, and exports only the public .cer file for upload to the Entra app registration." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Broadcast address" Foreground="#9CA3AF"/>
@@ -318,8 +389,26 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <TextBox x:Name="BroadcastBox" Width="180"/>
               <Button x:Name="DetectButton" Content="Detect" Margin="8,0,0,0"/>
             </StackPanel>
-            <TextBlock Text="UDP port" Foreground="#9CA3AF"/>
-            <TextBox x:Name="PortBox" Width="100" Text="9" HorizontalAlignment="Left" Margin="0,4,0,12"/>
+            <TextBlock Text="Magic packet methods" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0"/>
+            <TextBlock Text="Target MAC addresses" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <CheckBox x:Name="SendEthernetMac" Content="Ethernet MAC"/>
+            <CheckBox x:Name="SendWiFiMac" Content="Wi-Fi MAC"/>
+            <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (the broadcast address above)"/>
+            <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
+            <CheckBox x:Name="SendUnicastWired" Content="Unicast to the last wired IP"/>
+            <CheckBox x:Name="SendUnicastWireless" Content="Unicast to the last wireless IP"/>
+            <TextBlock Text="UDP ports" Foreground="#9CA3AF" Margin="0,6,0,2"/>
+            <CheckBox x:Name="SendPort9" Content="Port 9 (default): Discard protocol, the usual Wake-on-LAN port"/>
+            <CheckBox x:Name="SendPort7" Content="Port 7: Echo protocol, used by some tools and firewall or relay rules"/>
+            <CheckBox x:Name="SendPort0" Content="Port 0: reserved port, rarely needed and may be refused by the system"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="5,2,0,0"
+                       Text="The network adapter looks for the magic pattern, not the port. The port matters mainly for firewalls and routers on the way, so change it only if yours expect another one."/>
+            <Button x:Name="ResetMethodsButton" Content="Reset methods to default" HorizontalAlignment="Left" Margin="0,8,0,14"/>
+            <TextBlock Text="SecureOn password (optional; 8 or 12 hex digits)" Foreground="#9CA3AF"/>
+            <TextBox x:Name="SecureOnBox" Width="180" HorizontalAlignment="Left" Margin="0,4,0,4"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
+                       Text="SecureOn is an optional Wake-on-LAN password that some network adapters support. If it is set on a device (BIOS/UEFI or adapter settings), that device wakes only when the packet carries the same value. Leave empty if your devices do not use it. Format: AA-BB-CC-DD-EE-FF or 8 hex digits. It is stored and sent unencrypted."/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Inventory" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Devices per Graph batch (max 10; two requests per device)" Foreground="#9CA3AF"/>
@@ -358,7 +447,7 @@ $controlNames = @(
     "ConnectionDot","ConnectionText",
     "SearchBox","RefreshButton","DeviceCountText",
     "DeviceGrid","WakeSelectedButton",
-    "BroadcastBox","PortBox",
+    "BroadcastBox","SecureOnBox","ResetMethodsButton","SendEthernetMac","SendWiFiMac","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendUnicastWireless","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsWindowsOnly","SaveSettingsButton","GenerateCertificateButton",
     "StatusText","BusyProgress","CancelButton","SelectAllButton","ClearSelectionButton","DetectButton"
@@ -426,35 +515,85 @@ function Get-LocalBroadcastInfo {
 
 # ============================== PERSISTENT SETTINGS ==============================
 
-# Per Windows user. Holds identifiers only; the private key stays in the certificate store.
+# Per Windows user. Holds no secrets; the private key stays in the certificate store.
 $script:SettingsPath = Join-Path $env:APPDATA "IntuneWoLManager\settings.json"
 $script:SettingsLoadMessage = $null
+$script:SettingsLoadFailed = $false
+# connection values are only written after a successful connection test
+$script:SavedConnection = [ordered]@{}
+
+$script:MethodNames = "SendEthernetMac","SendWiFiMac","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendUnicastWireless","SendPort9","SendPort7","SendPort0"
+$script:MethodDefaults = @{}
+foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
+
+function Test-SecureOn {
+    param([string]$Text)
+    return (-not $Text) -or (($Text -replace '[:\-\s]','') -match '^([0-9A-Fa-f]{8}|[0-9A-Fa-f]{12})$')
+}
+
+function Test-BroadcastAddress {
+    param([string]$Text)
+    $address = $null
+    return ($Text -match '^\d{1,3}(\.\d{1,3}){3}$') -and [System.Net.IPAddress]::TryParse($Text, [ref]$address)
+}
 
 if (Test-Path -LiteralPath $script:SettingsPath) {
     try {
         $saved = Get-Content -LiteralPath $script:SettingsPath -Raw | ConvertFrom-Json
         foreach ($key in "TenantId","ClientId","CertificateThumbprint") {
-            if ($saved.$key) { $script:Config[$key] = [string]$saved.$key }
+            if ($saved.$key) {
+                $script:Config[$key] = [string]$saved.$key
+                $script:SavedConnection[$key] = [string]$saved.$key
+            }
         }
-        $script:SettingsLoadMessage = "Saved connection settings loaded."
+        # missing or invalid options keep their defaults
+        if (Test-BroadcastAddress $saved.BroadcastAddress) { $script:Config.BroadcastAddress = [string]$saved.BroadcastAddress }
+        if ($saved.DevicesPerBatch -as [int]) {
+            $script:Config.DevicesPerBatch = [Math]::Min(10, [Math]::Max(1, [int]$saved.DevicesPerBatch))
+        }
+        if ($saved.SecureOn -and (Test-SecureOn $saved.SecureOn)) { $script:Config.SecureOn = [string]$saved.SecureOn }
+        foreach ($name in $script:MethodNames) {
+            if ($saved.$name -is [bool]) { $script:Config[$name] = $saved.$name }
+        }
+        # earlier versions had a single unicast switch
+        if ($saved.SendUnicast -eq $true) {
+            $script:Config.SendUnicastWired = $true
+            $script:Config.SendUnicastWireless = $true
+        }
+        if ($saved.WindowsOnly -is [bool]) { $script:Config.WindowsOnly = $saved.WindowsOnly }
+        $script:SettingsLoadMessage = "Saved settings loaded."
     }
     catch {
+        $script:SettingsLoadFailed = $true
         $script:SettingsLoadMessage = "Could not read $($script:SettingsPath): $($_.Exception.Message)"
     }
+}
+
+# Writes the verified connection values plus the options currently on the Settings tab.
+function Save-Settings {
+    $data = [ordered]@{}
+    foreach ($key in $script:SavedConnection.Keys) { $data[$key] = $script:SavedConnection[$key] }
+
+    $broadcast = $BroadcastBox.Text.Trim()
+    $data.BroadcastAddress = if (Test-BroadcastAddress $broadcast) { $broadcast } else { "" }
+    $batch = $BatchBox.Text.Trim() -as [int]
+    $data.DevicesPerBatch = if ($batch) { [Math]::Min(10, [Math]::Max(1, $batch)) } else { $script:Config.DevicesPerBatch }
+    $data.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
+    foreach ($name in $script:MethodNames) { $data[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
+    $secureOn = $SecureOnBox.Text.Trim()
+    $data.SecureOn = if (Test-SecureOn $secureOn) { $secureOn } else { $script:Config.SecureOn }
+
+    New-Item -ItemType Directory -Path (Split-Path $script:SettingsPath -Parent) -Force | Out-Null
+    $temp = "$($script:SettingsPath).tmp"
+    $data | ConvertTo-Json | Set-Content -LiteralPath $temp -Encoding utf8
+    Move-Item -LiteralPath $temp -Destination $script:SettingsPath -Force
 }
 
 function Save-ConnectionSettings {
     param([Parameter(Mandatory)]$Settings)
 
-    $folder = Split-Path $script:SettingsPath -Parent
-    New-Item -ItemType Directory -Path $folder -Force | Out-Null
-    $temp = "$($script:SettingsPath).tmp"
-    [ordered]@{
-        TenantId              = $Settings.TenantId
-        ClientId              = $Settings.ClientId
-        CertificateThumbprint = $Settings.CertificateThumbprint
-    } | ConvertTo-Json | Set-Content -LiteralPath $temp -Encoding utf8
-    Move-Item -LiteralPath $temp -Destination $script:SettingsPath -Force
+    foreach ($key in "TenantId","ClientId","CertificateThumbprint") { $script:SavedConnection[$key] = $Settings[$key] }
+    Save-Settings
 }
 
 # [ordered] dictionaries have no Clone() method
@@ -490,8 +629,9 @@ $TenantBox.Text = $Config.TenantId
 $ClientBox.Text = $Config.ClientId
 $ThumbBox.Text = $Config.CertificateThumbprint
 $BroadcastBox.Text = $Config.BroadcastAddress
-$PortBox.Text = [string]$Config.UdpPort
 $BatchBox.Text = [string]$Config.DevicesPerBatch
+$SecureOnBox.Text = [string]$Config.SecureOn
+foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
 $SettingsWindowsOnly.IsChecked = $Config.WindowsOnly
 
 $DeviceGrid.ItemsSource = $script:Inventory
@@ -517,7 +657,7 @@ function Set-Busy {
 }
 
 function Update-DeviceCount {
-    $DeviceCountText.Text = "$($script:Inventory.Count) devices with Ethernet MAC"
+    $DeviceCountText.Text = "$($script:Inventory.Count) devices with a MAC address"
 }
 
 function Refresh-GridFilter {
@@ -530,12 +670,12 @@ function Refresh-GridFilter {
         $view.Filter = {
             param($item)
             # plain text match (no wildcards) against every data column
-            foreach ($name in "DeviceName","PrimaryUser","EthernetMAC","Model","OperatingSystem","OSVersion","LastCheckIn") {
+            foreach ($name in "DeviceName","PrimaryUser","EthernetMAC","WiFiMAC","WiredIP","WirelessIP","Model","OperatingSystem","OSVersion","LastCheckIn") {
                 if ("$($item.$name)".IndexOf($term, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
             }
             # also accept a MAC typed as AA:BB:CC or AA-BB-CC
             if ($term -match '^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{0,2})+$') {
-                return "$($item.EthernetMAC)" -like "*$($term -replace '[:-]','')*"
+                return "$($item.EthernetMAC) $($item.WiFiMAC)" -like "*$($term -replace '[:-]','')*"
             }
             return $false
         }.GetNewClosure()
@@ -561,8 +701,43 @@ function Set-GridSort {
     }
 }
 
+# Columns shrink with the window in proportion to their text. Apart from the last
+# one, they never grow wider than their longest text; the last fills the window.
+
+function Measure-CellText {
+    param([string]$Text, [string]$Font = "Segoe UI", [System.Windows.FontWeight]$Weight = [System.Windows.FontWeights]::Normal)
+    $typeface = [System.Windows.Media.Typeface]::new([System.Windows.Media.FontFamily]::new($Font),
+        [System.Windows.FontStyles]::Normal, $Weight, [System.Windows.FontStretches]::Normal)
+    return [System.Windows.Media.FormattedText]::new($Text, [cultureinfo]::CurrentCulture,
+        [System.Windows.FlowDirection]::LeftToRight, $typeface, $DeviceGrid.FontSize,
+        [System.Windows.Media.Brushes]::Black, 1.0).WidthIncludingTrailingWhitespace
+}
+
+function Update-ColumnWidths {
+    $last = $DeviceGrid.Columns.Count - 1
+    for ($index = 1; $index -le $last; $index++) {
+        $column = $DeviceGrid.Columns[$index]
+        $name = $column.Binding.Path.Path
+
+        # header needs extra room for the sort arrow
+        $width = (Measure-CellText ([string]$column.Header) -Weight ([System.Windows.FontWeights]::SemiBold)) + 36
+        $font = if ($name -match 'MAC$|IP$') { "Consolas" } else { "Segoe UI" }
+        $weight = if ($name -eq "DeviceName") { [System.Windows.FontWeights]::SemiBold } else { [System.Windows.FontWeights]::Normal }
+        $values = @($script:Inventory | ForEach-Object { [string]$_.$name } | Sort-Object -Unique)
+        foreach ($value in $values) {
+            $width = [Math]::Max($width, (Measure-CellText $value -Font $font -Weight $weight) + 22)
+        }
+        $width = [Math]::Ceiling($width)
+        $column.MinWidth = [Math]::Min($width, 90)
+        $column.Width = [System.Windows.Controls.DataGridLength]::new(
+            $width, [System.Windows.Controls.DataGridLengthUnitType]::Star)
+        # the last column is uncapped so the table always reaches the window edge
+        $column.MaxWidth = if ($index -lt $last) { $width } else { [double]::PositiveInfinity }
+    }
+}
+
 function Get-SelectedDevices {
-    return @($script:Inventory | Where-Object { $_.Selected -and $_.EthernetMAC -match '^[0-9A-Fa-f]{12}$' })
+    return @($script:Inventory | Where-Object { $_.Selected -and ($_.EthernetMAC -or $_.WiFiMAC) })
 }
 
 # ============================== INVENTORY CACHE ==============================
@@ -592,7 +767,7 @@ function Import-InventoryCache {
         # never show devices that belong to another tenant
         if ($cache.TenantId -ne $script:Config.TenantId) { return }
 
-        foreach ($item in @($cache.Devices | Where-Object EthernetMAC)) {
+        foreach ($item in @($cache.Devices | Where-Object { $_.EthernetMAC -or $_.WiFiMAC })) {
             $item | Add-Member -NotePropertyName Selected -NotePropertyValue $false -Force
             $item.PrimaryUser = "$($item.PrimaryUser)" -replace '[^;<>]*<([^<>]*)>', '$1'
             $script:Inventory.Add($item)
@@ -665,6 +840,7 @@ $script:WorkerTimer.Add_Tick({
             Update-DeviceCount
             Refresh-GridFilter
             Set-GridSort $sort
+            Update-ColumnWidths
             Add-Log "Inventory loaded: $($script:Inventory.Count) devices." "SUCCESS"
             if ($script:Inventory.Count -gt 0) { Save-InventoryCache }
         }
@@ -704,7 +880,7 @@ $script:WorkerTimer.Add_Tick({
                 Set-ConnectionStatus "Connection failed" "#F87171"
                 Add-Log "Connection test failed: $reason" "ERROR"
                 if (-not $script:StartupTest) {
-                    [System.Windows.MessageBox]::Show("Connection failed. Settings were not saved.`n`n$reason","Settings") | Out-Null
+                    [System.Windows.MessageBox]::Show("Connection failed. Connection settings were not saved.`n`n$reason","Settings") | Out-Null
                 }
             }
             $script:StartupTest = $false
@@ -748,7 +924,7 @@ $script:InventoryWorkerCode = {
     }
 
     try {
-        $uri = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$select=id,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime"
+        $uri = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$select=id,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime,wiFiMacAddress"
         $devices = @(Get-AllPages $uri)
         if ($cfg.WindowsOnly) {
             $devices = @($devices | Where-Object operatingSystem -eq "Windows")
@@ -756,6 +932,7 @@ $script:InventoryWorkerCode = {
 
         $all = [System.Collections.Generic.List[object]]::new()
         $failed = 0
+        $userErrors = @{}
         $batchSize = [Math]::Min(10, [Math]::Max(1, [int]$cfg.DevicesPerBatch))
 
         for ($offset = 0; $offset -lt $devices.Count; $offset += $batchSize) {
@@ -766,8 +943,8 @@ $script:InventoryWorkerCode = {
             foreach ($d in $chunk) {
                 $mid = "m$($d.id)"
                 $uid = "u$($d.id)"
-                $reqs.Add(@{id=$mid;method="GET";url="/deviceManagement/managedDevices/$($d.id)?`$select=ethernetMacAddress"})
-                $reqs.Add(@{id=$uid;method="GET";url="/deviceManagement/managedDevices/$($d.id)/users?`$select=id,userPrincipalName"})
+                $reqs.Add(@{id=$mid;method="GET";url="/deviceManagement/managedDevices/$($d.id)?`$select=id,ethernetMacAddress,hardwareInformation"})
+                $reqs.Add(@{id=$uid;method="GET";url="/deviceManagement/managedDevices/$($d.id)/users"})
                 $map[$mid] = @{id=$d.id;kind="mac"}
                 $map[$uid] = @{id=$d.id;kind="user"}
             }
@@ -802,7 +979,7 @@ $script:InventoryWorkerCode = {
                 if (-not $meta) { continue }
 
                 if ($r.status -ge 200 -and $r.status -lt 300) {
-                    if ($meta.kind -eq "mac") { $macs[$meta.id] = $r.body.ethernetMacAddress }
+                    if ($meta.kind -eq "mac") { $macs[$meta.id] = $r.body }
                     else {
                         $users[$meta.id] = @($r.body.value | ForEach-Object {
                             $_.userPrincipalName
@@ -811,16 +988,34 @@ $script:InventoryWorkerCode = {
                 }
                 else {
                     if ($meta.kind -eq "mac") { $failed++ }
-                    else { $users[$meta.id] = @("Unavailable (HTTP $($r.status))") }
+                    else { $userErrors["HTTP $($r.status)"]++ }
                 }
             }
 
             foreach ($d in $chunk) {
-                $mac = [string]$macs[$d.id]
-                $mac = $mac -replace '[:-]',''
-                $userList = @($users[$d.id])
-                $primary = if ($userList.Count -eq 0) { "No primary user assigned" } else { $userList -join "; " }
-                if ($mac -notmatch '^[0-9A-Fa-f]{12}$') { continue }
+                # skip devices whose lookup failed (reported below)
+                if (-not $macs.ContainsKey($d.id)) { continue }
+                $detail = $macs[$d.id]
+
+                $ethernet, $wifi = foreach ($raw in $detail.ethernetMacAddress, $d.wiFiMacAddress) {
+                    $hex = ([string]$raw -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+                    if ($hex.Length -eq 12 -and $hex -notin '000000000000','FFFFFFFFFFFF') { $hex } else { "" }
+                }
+
+                # last addresses Intune recorded; ipAddressV4 is the Wi-Fi address on Windows
+                $hardware = $detail.hardwareInformation
+                $wired, $wireless = foreach ($set in @($hardware.wiredIPv4Addresses), @($hardware.ipAddressV4)) {
+                    @($set | Where-Object {
+                        $_ -and $_ -ne "0.0.0.0" -and $_ -notlike "169.254.*"
+                    } | Select-Object -Unique) -join ", "
+                }
+                if (-not $ethernet -and -not $wifi) { continue }
+
+                # relationship first; the UPN on the device record if that returns nothing
+                $userList = @($users[$d.id] | Where-Object { $_ })
+                $primary = if ($userList.Count -gt 0) { $userList -join "; " }
+                    elseif ($d.userPrincipalName) { [string]$d.userPrincipalName }
+                    else { "No primary user assigned" }
 
                 # local time as sortable text; Intune uses year 1 for "never"
                 $checkIn = ""
@@ -832,7 +1027,10 @@ $script:InventoryWorkerCode = {
                 $all.Add([PSCustomObject]@{
                     DeviceName = $d.deviceName
                     PrimaryUser = $primary
-                    EthernetMAC = $mac.ToUpperInvariant()
+                    EthernetMAC = $ethernet
+                    WiFiMAC = $wifi
+                    WiredIP = $wired
+                    WirelessIP = $wireless
                     Model = $d.model
                     OperatingSystem = $d.operatingSystem
                     OSVersion = $d.osVersion
@@ -845,6 +1043,9 @@ $script:InventoryWorkerCode = {
 
         if ($failed -gt 0) {
             Write-Warning "$failed devices could not be read from Intune and are not listed. Refresh again."
+        }
+        foreach ($status in $userErrors.Keys) {
+            Write-Warning "Primary user lookup returned $status for $($userErrors[$status]) devices; showing the UPN from the device record."
         }
         return $all.ToArray()
     }
@@ -898,47 +1099,92 @@ $script:WakeWorkerCode = {
 
     $ErrorActionPreference = "Stop"
 
-    function Send-MagicPacket {
-        param([string]$Mac,[string]$Broadcast,[int]$Port)
-
-        $clean = $Mac -replace '[^0-9A-Fa-f]',''
-        if ($clean -notmatch '^[0-9A-Fa-f]{12}$') { throw "Invalid Ethernet MAC: $Mac" }
-
-        $mb = [byte[]]::new(6)
-        for ($i=0; $i -lt 6; $i++) {
-            $mb[$i] = [Convert]::ToByte($clean.Substring($i*2,2),16)
-        }
-
-        $packet = [byte[]]::new(102)
-        for ($i=0; $i -lt 6; $i++) { $packet[$i] = 255 }
-        for ($i=6; $i -lt 102; $i++) { $packet[$i] = $mb[($i-6)%6] }
-
-        $udp = [System.Net.Sockets.UdpClient]::new()
-        try {
-            $udp.EnableBroadcast = $true
-            [void]$udp.Send($packet,$packet.Length,$Broadcast,$Port)
-        }
-        finally { $udp.Dispose() }
+    function ConvertFrom-Hex {
+        param([string]$Text)
+        $clean = $Text -replace '[^0-9A-Fa-f]',''
+        $bytes = [byte[]]::new($clean.Length / 2)
+        for ($i=0; $i -lt $bytes.Length; $i++) { $bytes[$i] = [Convert]::ToByte($clean.Substring($i*2,2),16) }
+        return ,$bytes
     }
 
+    # Standard packet: 6 x FF + MAC x 16 (102 bytes). With SecureOn: the password is appended.
+    function New-MagicPackets {
+        param([string]$Mac,[string]$SecureOn)
+
+        $mb = ConvertFrom-Hex $Mac
+        if ($mb.Length -ne 6) { throw "Invalid MAC address: $Mac" }
+        [byte[]]$standard = @([byte]255) * 6 + $mb * 16
+        ,$standard
+        if ($SecureOn) {
+            [byte[]]$secured = $standard + (ConvertFrom-Hex $SecureOn)
+            ,$secured
+        }
+    }
+
+    $ports = @(
+        if ($cfg.SendPort9) { 9 }
+        if ($cfg.SendPort7) { 7 }
+        if ($cfg.SendPort0) { 0 }
+    ) | Select-Object -Unique
     $results = [System.Collections.Generic.List[object]]::new()
 
     foreach ($d in $devices) {
         $errorMessage = ""
-        if ($cancel.Requested) {
-            $packetStatus = "Cancelled"
-        }
-        else {
-            try {
-                Send-MagicPacket -Mac $d.EthernetMAC -Broadcast $cfg.BroadcastAddress -Port $cfg.UdpPort
-                $packetStatus = "Packet Sent"
+        $sent = 0
+        $rejected = 0
+        $udp = $null
+        try {
+            $macList = @(@(
+                if ($cfg.SendEthernetMac) { $d.EthernetMAC }
+                if ($cfg.SendWiFiMac) { $d.WiFiMAC }
+            ) | Where-Object { $_ } | Select-Object -Unique)
+            $packets = @(foreach ($mac in $macList) { New-MagicPackets -Mac $mac -SecureOn $cfg.SecureOn })
+
+            $targets = @(@(
+                if ($cfg.SendSubnetBroadcast) { $cfg.BroadcastAddress }
+                if ($cfg.SendLimitedBroadcast) { "255.255.255.255" }
+                if ($cfg.SendUnicastWired) { "$($d.WiredIP)" -split ',\s*' }
+                if ($cfg.SendUnicastWireless) { "$($d.WirelessIP)" -split ',\s*' }
+            ) | Where-Object { $_ } | Select-Object -Unique)
+            $endpoints = @(foreach ($target in $targets) {
+                $address = $null
+                if ([System.Net.IPAddress]::TryParse($target, [ref]$address)) {
+                    foreach ($port in $ports) { [System.Net.IPEndPoint]::new($address, $port) }
+                }
+            })
+
+            $udp = [System.Net.Sockets.UdpClient]::new()
+            $udp.EnableBroadcast = $true
+            # each packet variant is sent once
+            foreach ($packet in $packets) {
+                foreach ($endpoint in $endpoints) {
+                    if ($cancel.Requested) { break }
+                    # one refused combination (port 0 on some systems) must not stop the rest
+                    try {
+                        [void]$udp.Send($packet, $packet.Length, $endpoint)
+                        $sent++
+                    }
+                    catch {
+                        $rejected++
+                        $errorMessage = $_.Exception.Message
+                    }
+                }
             }
-            catch {
-                $packetStatus = "Failed"
-                $errorMessage = $_.Exception.Message
-            }
-            # short pacing avoids a burst and leaves time to cancel large runs
+            # short pause between devices, so large runs can still be cancelled
             Start-Sleep -Milliseconds 100
+
+            $packetStatus = if ($cancel.Requested) { "Cancelled after $sent packets" }
+                elseif ($macList.Count -eq 0) { "Skipped: no MAC of an enabled type" }
+                elseif ($sent -eq 0) { "Failed: nothing sent" }
+                else { "Sent $sent packets to $($macList.Count) MAC address(es)" }
+            if ($rejected -gt 0) { $errorMessage = "($rejected refused by the system: $errorMessage)" }
+        }
+        catch {
+            $packetStatus = "Failed"
+            $errorMessage = $_.Exception.Message
+        }
+        finally {
+            if ($udp) { $udp.Dispose() }
         }
 
         $results.Add([PSCustomObject]@{
@@ -946,6 +1192,7 @@ $script:WakeWorkerCode = {
             DeviceName = $d.DeviceName
             PrimaryUser = $d.PrimaryUser
             EthernetMAC = $d.EthernetMAC
+            WiFiMAC = $d.WiFiMAC
             PacketStatus = $packetStatus
             ErrorMessage = $errorMessage
             ExecutionTime = Get-Date
@@ -1014,10 +1261,16 @@ $SaveSettingsButton.Add_Click({
         $script:Config.ClientId = $ClientBox.Text.Trim()
         $script:Config.CertificateThumbprint = $ThumbBox.Text.Trim()
         $script:Config.BroadcastAddress = $BroadcastBox.Text.Trim()
-        $script:Config.UdpPort = [int]$PortBox.Text
+        if ($script:Config.BroadcastAddress -and -not (Test-BroadcastAddress $script:Config.BroadcastAddress)) {
+            throw "Broadcast address must be an IPv4 address, for example 192.168.1.255."
+        }
+        if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
+        $script:Config.SecureOn = $SecureOnBox.Text.Trim()
+        Read-MethodOptions
         $script:Config.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text))
         $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
-        Add-Log "Settings applied."
+        Save-Settings
+        Add-Log "Settings applied. Network and inventory options saved."
 
         Set-ConnectionStatus "Not verified" "#FBBF24"
         $thumb = $script:Config.CertificateThumbprint -replace '[^0-9A-Fa-f]',''
@@ -1047,17 +1300,38 @@ $SettingsWindowsOnly.Add_Click({
     $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
 })
 
+function Read-MethodOptions {
+    foreach ($name in $script:MethodNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
+    if (-not ($script:Config.SendEthernetMac -or $script:Config.SendWiFiMac)) {
+        throw "Enable at least one target MAC address type."
+    }
+    if (-not ($script:Config.SendSubnetBroadcast -or $script:Config.SendLimitedBroadcast -or
+        $script:Config.SendUnicastWired -or $script:Config.SendUnicastWireless)) {
+        throw "Enable at least one packet destination."
+    }
+    if (-not ($script:Config.SendPort9 -or $script:Config.SendPort7 -or $script:Config.SendPort0)) {
+        throw "Enable at least one UDP port."
+    }
+}
+
+$ResetMethodsButton.Add_Click({
+    foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:MethodDefaults[$name] }
+    Add-Log "Magic packet methods reset to default."
+})
+
 function Invoke-WakeSelection {
     param([object[]]$Devices)
 
     if (-not $Devices -or $Devices.Count -eq 0) {
-        [System.Windows.MessageBox]::Show("Select at least one device with a valid Ethernet MAC.","No devices selected") | Out-Null
+        [System.Windows.MessageBox]::Show("Select at least one device with a MAC address.","No devices selected") | Out-Null
         return
     }
 
     try {
-        $script:Config.UdpPort = [int]$PortBox.Text
         $script:Config.BroadcastAddress = $BroadcastBox.Text.Trim()
+        if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
+        $script:Config.SecureOn = $SecureOnBox.Text.Trim()
+        Read-MethodOptions
         if ([string]::IsNullOrWhiteSpace($script:Config.BroadcastAddress)) {
             $script:Config.BroadcastAddress = (Get-LocalBroadcastInfo).Broadcast
             $BroadcastBox.Text = $script:Config.BroadcastAddress
@@ -1133,6 +1407,12 @@ Set-GridSort
 Add-Log "Configure the Entra app registration and certificate in Settings."
 Add-Log "Graph application permissions required: DeviceManagementManagedDevices.Read.All, User.Read.All"
 
+$Window.Add_Closing({
+    # do not overwrite a settings file that could not be read
+    if ($script:SettingsLoadFailed) { return }
+    try { Save-Settings } catch { Write-Warning "Could not save settings: $($_.Exception.Message)" }
+})
+
 $Window.Add_Closed({
     if ($script:Worker) {
         try { $script:Worker.Stop() } catch {}
@@ -1140,10 +1420,12 @@ $Window.Add_Closed({
     }
 })
 
+$Window.Add_ContentRendered({ Update-ColumnWidths })
+
 # Test saved settings once the window is visible; results go to the header and log.
 $script:StartupTest = $false
 $Window.Add_ContentRendered({
-    if ($script:SettingsLoadMessage -eq "Saved connection settings loaded." -and -not $script:Worker) {
+    if ($script:SavedConnection.Count -eq 3 -and -not $script:Worker) {
         $script:StartupTest = $true
         Set-ConnectionStatus "Testing connection..." "#FBBF24"
         Start-Worker -Kind "ConnectionTest" -Code $script:ConnectionTestCode -Arguments @(Copy-Config)
