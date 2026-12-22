@@ -15,10 +15,10 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Compact layout that gives most of the window to the device table, with a resizable execution log below it
 - Large tick boxes, with ticked rows marked by a green bar and tint, and select all or clear in the table header
 - Wake selected devices, with confirmation
-- Ping check and WinRM check for selected devices, shown as green or red dots in the device table
+- One **Check** button that tests ping, WinRM and RDP for the selected devices at the same time, shown as green or red dots in the device table
 - One **Cancel** button for every running operation
 - Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
-- Network adapter selector for computers with several adapters, and automatic broadcast address detection
+- Network adapter selector for computers with several adapters, with the broadcast address calculated from the selected adapter
 - Settings and last inventory saved between restarts, with an unsaved-changes indicator on the **Settings** tab
 - Connection test on startup and when applying settings
 
@@ -91,11 +91,11 @@ All actions are on the toolbar above the device table.
 
 Ticked rows have a filled green tick box, a green bar on the left and a green tint. This is separate from the blue highlight of cells selected for copying.
 
-**Cancel** stops the running operation: wake, ping check, WinRM check, inventory refresh or connection test. Packets already sent cannot be recalled.
+**Cancel** stops the running operation: wake, check, inventory refresh or connection test. Packets already sent cannot be recalled.
 
-### Ping check and WinRM check
+### Check (ping, WinRM and RDP)
 
-Tick devices and click **Ping check** or **WinRM check**. The result appears in the **Ping** and **WinRM** columns while the check runs, and in the log.
+Tick devices and click **Check**. One click runs three tests for every ticked device, all at the same time. The results appear in the **Ping**, **WinRM** and **RDP** columns while the check runs, and in the log.
 
 | Dot | Meaning |
 |---|---|
@@ -103,9 +103,14 @@ Tick devices and click **Ping check** or **WinRM check**. The result appears in 
 | Red | Not reachable |
 | Grey ring | Not checked |
 
+| Column | Test |
+|---|---|
+| **Ping** | ICMP echo. A device that blocks ping in its firewall shows red even when it is on. |
+| **WinRM** | TCP port 5985 (HTTP) or 5986 (HTTPS) accepts a connection. |
+| **RDP** | TCP port 3389 accepts a connection. |
+
+- The port tests do not sign in, so green means the port is open, not that you have access.
 - Each device is tried by hostname first, then by the wired IP reported in Intune, which may be out of date.
-- **Ping check** sends an ICMP echo. A device that blocks ping in its firewall shows red even when it is on.
-- **WinRM check** tests whether TCP port 5985 (HTTP) or 5986 (HTTPS) accepts a connection. It does not sign in, so green means the port is open, not that you have access.
 - Point at a dot to see the detail and the time of the check. Click the column header to sort by result.
 - Results are not saved. They are cleared when the inventory is refreshed or the app is restarted.
 - A check after **Wake selected** is a quick way to see which devices came up. Allow a minute or two for them to start.
@@ -130,7 +135,7 @@ The search is asynchronous. It starts a quarter of a second after you stop typin
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied. The **Ping** and **WinRM** columns are copied as Yes or No.
+Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied. The **Ping**, **WinRM** and **RDP** columns are copied as Yes or No.
 
 ## Magic packet methods
 
@@ -154,7 +159,7 @@ Wi-Fi is not used. Wi-Fi MAC and wireless IP addresses are not read from Intune,
 - Wake-on-LAN enabled in BIOS/UEFI and in the network adapter settings
 - Device connected by Ethernet and powered
 - Windows Fast Startup may prevent waking from shutdown
-- The sender must reach the target subnet. For another VLAN, enter its broadcast address on the **Settings** tab. Routers usually block directed broadcasts unless configured to allow them.
+- The sender must reach the target subnet. The subnet broadcast reaches only the subnet of the selected adapter. For a device in another VLAN, run the app on a computer in that VLAN or enable **Unicast to the wired IP**, which works only where the network forwards it.
 - Default port is UDP 9. **Reset methods to default** on the **Settings** tab restores the default methods.
 
 ## Network adapter and broadcast address
@@ -163,10 +168,10 @@ On a computer with several network adapters, choose the one to send from under *
 
 | Selection | Packets leave through | Broadcast address |
 |---|---|---|
-| **Automatic** (default) | The route Windows chooses | Detected from the best adapter |
-| A specific adapter | That adapter | Filled in from that adapter when you select it |
+| **Automatic** (default) | The route Windows chooses | That of the best adapter |
+| A specific adapter | That adapter | That of the selected adapter |
 
-Selecting an adapter fills in its broadcast address. You can still type another address. The selection takes effect with **Apply settings** or the next wake. **Detect** reloads the adapter list and fills in the broadcast address of the selected adapter.
+The broadcast address is not a setting and cannot be typed in. It is calculated from the address and subnet mask of the adapter before every wake, and written to the log. The selection takes effect with **Apply settings** or the next wake. **Refresh adapters** reloads the list, for example after docking or connecting a VPN.
 
 For **Automatic**, the best adapter is chosen as follows.
 
@@ -189,12 +194,12 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Tenant ID, client ID, certificate thumbprint, broadcast address, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, network adapter, execution log height |
+| `settings.json` | Tenant ID, client ID, certificate thumbprint, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, network adapter, execution log height |
 | `inventory.json` | Last inventory, including user names and Ethernet MAC addresses |
 
-Wi-Fi options saved by an earlier version are ignored. A saved inventory from an earlier version is shown without its Wi-Fi data and without devices that have no Ethernet MAC, and with dashes in the MAC addresses.
+Wi-Fi options and a broadcast address saved by an earlier version are ignored. A saved inventory from an earlier version is shown without its Wi-Fi data and without devices that have no Ethernet MAC, and with dashes in the MAC addresses.
 
-Network and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods and detects the broadcast address. After that it uses the saved values, so click **Detect** if you move to another network.
+Network and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods. The broadcast address is never saved; it follows the selected adapter, so it stays correct when you move to another network.
 
 ## Troubleshooting
 
@@ -205,9 +210,9 @@ Network and inventory options are saved when you click **Apply settings** and wh
 | A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
 | **Unsaved changes** stays after **Apply settings** | The connection test failed, so the connection values were not saved. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
-| Ping or WinRM dot is red for a device that is on | Name resolution, the wired IP in Intune, and the firewall on the device (ICMP echo, TCP 5985 or 5986). |
+| Ping, WinRM or RDP dot is red for a device that is on | Name resolution, the wired IP in Intune, and the firewall on the device (ICMP echo, TCP 5985 or 5986, TCP 3389). Remote Desktop and WinRM must also be enabled on the device. |
 | Certificate upload is refused | The tenant policy **Restrict max certificate lifetime** allows a shorter validity. Generate a certificate with a shorter validity. |
-| Wrong broadcast address | Select the right **Network adapter**, click **Detect**, or enter the address manually. |
+| Wrong broadcast address | Select the right **Network adapter**. Click **Refresh adapters** if it is not listed. |
 | Packets leave through the wrong network | Select the adapter under **Network adapter** instead of **Automatic**. |
 
 ## Limitations

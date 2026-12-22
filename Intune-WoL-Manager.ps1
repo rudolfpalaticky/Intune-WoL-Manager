@@ -20,7 +20,7 @@
     https://github.com/rudolfpalaticky/Intune-WoL-Manager
 
     The Primary User relationship uses Microsoft Graph beta.
-    Wake-on-LAN broadcast is limited to the configured broadcast domain.
+    Wake-on-LAN broadcast is limited to the broadcast domain of the selected network adapter.
 #>
 
 # ============================== CONFIGURATION ==============================
@@ -30,8 +30,7 @@ $script:Config = [ordered]@{
     ClientId                = "YOUR-APPLICATION-CLIENT-ID"
     CertificateThumbprint   = "YOUR-CERTIFICATE-THUMBPRINT"
 
-    # Optional. Leave blank to calculate the broadcast for the first active
-    # IPv4 adapter with a default gateway.
+    # Not a setting: calculated from the selected network adapter before every wake.
     BroadcastAddress        = ""
 
     # Network adapter used for sending (its interface ID). Blank = automatic.
@@ -413,10 +412,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <StackPanel Grid.Column="3" Orientation="Horizontal">
               <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Margin="0" Background="#047857" BorderBrush="#059669"/>
-              <Button x:Name="PingButton" Content="Ping check" Margin="8,0,0,0"
-                      ToolTip="Ping the ticked devices by hostname, then by the wired IP from Intune"/>
-              <Button x:Name="WinRMButton" Content="WinRM check" Margin="8,0,0,0"
-                      ToolTip="Test whether the WinRM port (5985 or 5986) of the ticked devices accepts connections"/>
+              <Button x:Name="CheckButton" Content="Check" Margin="8,0,0,0"
+                      ToolTip="Check the ticked devices: ping, WinRM (port 5985 or 5986) and RDP (port 3389), all at the same time"/>
               <Button x:Name="CancelButton" Content="Cancel" Margin="8,0,0,0" ToolTip="Cancel the running operation" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
             </StackPanel>
           </Grid>
@@ -470,6 +467,16 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                   <DataTemplate>
                     <Border Background="Transparent" ToolTip="{Binding WinRMInfo}">
                       <Ellipse Style="{StaticResource StatusDot}" Tag="{Binding WinRMState}"/>
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="RDP" Width="64" CanUserResize="False" SortMemberPath="RDPState"
+                                      ClipboardContentBinding="{Binding RDPState}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Background="Transparent" ToolTip="{Binding RDPInfo}">
+                      <Ellipse Style="{StaticResource StatusDot}" Tag="{Binding RDPState}"/>
                     </Border>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
@@ -541,8 +548,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             </StackPanel>
             <TextBlock Text="Private key" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="ExportableKeyBox" Content="Exportable private key"/>
-            <TextBlock Text="Microsoft Entra ID limitations: only RSA certificates are accepted. No fixed maximum validity is documented, but a tenant application policy (Restrict max certificate lifetime, off by default) can refuse a certificate that is valid for longer than it allows. Microsoft recommends a maximum of 180 days." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,4"/>
-            <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My)." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My)." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,10"/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Network adapter" Foreground="#9CA3AF"/>
@@ -558,17 +564,13 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
-                       Text="Packets are sent through the selected adapter, and selecting one fills in its broadcast address. Automatic lets Windows choose the route and detects the broadcast address from the best adapter: one with a default gateway, physical before VPN or virtual, wired before Wi-Fi."/>
-            <TextBlock Text="Broadcast address" Foreground="#9CA3AF"/>
-            <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
-              <TextBox x:Name="BroadcastBox" Width="180"/>
-              <Button x:Name="DetectButton" Content="Detect" Margin="8,0,0,0"
-                      ToolTip="Reload the adapter list and fill in the broadcast address of the selected adapter"/>
-            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,8"
+                       Text="Packets are sent through the selected adapter. The subnet broadcast goes to the broadcast address of that adapter, calculated before every wake. Automatic lets Windows choose the route and uses the best adapter: one with a default gateway, physical before VPN or virtual, wired before Wi-Fi."/>
+            <Button x:Name="DetectButton" Content="Refresh adapters" HorizontalAlignment="Left" Margin="0,0,0,12"
+                    ToolTip="Reload the list of network adapters, for example after docking or connecting a VPN"/>
             <TextBlock Text="Magic packet methods" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0"/>
             <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (the broadcast address above)"/>
+            <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (broadcast address of the selected adapter)"/>
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
             <CheckBox x:Name="SendUnicastWired" Content="Unicast to the wired IP"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="26,0,0,4"
@@ -641,8 +643,8 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 $controlNames = @(
     "ConnectionDot","ConnectionText",
     "SearchBox","RefreshButton","DeviceCountText",
-    "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","PingButton","WinRMButton","LogRow",
-    "AdapterList","BroadcastBox","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
+    "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","CheckButton","LogRow",
+    "AdapterList","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
     "StatusText","BusyProgress","CancelButton","DetectButton"
@@ -709,7 +711,7 @@ function Get-LocalAdapters {
 function Get-LocalBroadcastInfo {
     $best = @(Get-LocalAdapters) | Where-Object { $_.HasGateway } | Select-Object -First 1
     if (-not $best) {
-        throw "No active IPv4 adapter with a default gateway was found. Select an adapter or enter the broadcast address manually."
+        throw "No active IPv4 adapter with a default gateway was found. Select a connected network adapter on the Settings tab."
     }
     return $best
 }
@@ -798,12 +800,6 @@ function Format-MacAddress {
     return ($hex -replace '(..)(?!$)','$1-')
 }
 
-function Test-BroadcastAddress {
-    param([string]$Text)
-    $address = $null
-    return ($Text -match '^\d{1,3}(\.\d{1,3}){3}$') -and [System.Net.IPAddress]::TryParse($Text, [ref]$address)
-}
-
 if (Test-Path -LiteralPath $script:SettingsPath) {
     try {
         $saved = Get-Content -LiteralPath $script:SettingsPath -Raw | ConvertFrom-Json
@@ -814,7 +810,6 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             }
         }
         # missing or invalid options keep their defaults
-        if (Test-BroadcastAddress $saved.BroadcastAddress) { $script:Config.BroadcastAddress = [string]$saved.BroadcastAddress }
         if ($saved.AdapterId) {
             $script:Config.AdapterId = [string]$saved.AdapterId
             $script:Config.AdapterName = [string]$saved.AdapterName
@@ -847,8 +842,6 @@ function Save-Settings {
     $data = [ordered]@{}
     foreach ($key in $script:SavedConnection.Keys) { $data[$key] = $script:SavedConnection[$key] }
 
-    $broadcast = $BroadcastBox.Text.Trim()
-    $data.BroadcastAddress = if (Test-BroadcastAddress $broadcast) { $broadcast } else { "" }
     $data.AdapterId = "$($AdapterList.SelectedItem.Id)"
     $data.AdapterName = if ($data.AdapterId) { "$($script:AdapterNames[$data.AdapterId])" } else { "" }
     $batch = $BatchBox.Text.Trim() -as [int]
@@ -875,7 +868,7 @@ function Save-ConnectionSettings {
 # Unsaved-changes indicator. The options and the connection values are tracked separately,
 # because the connection values are only saved after a successful connection test.
 function Get-OptionState {
-    $values = @("$($AdapterList.SelectedItem.Id)", $BroadcastBox.Text.Trim(), $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
+    $values = @("$($AdapterList.SelectedItem.Id)", $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
     foreach ($name in $script:MethodNames) { $values += [bool](Get-Variable $name -ValueOnly).IsChecked }
     return $values -join "|"
 }
@@ -903,27 +896,21 @@ function Set-ConnectionStatus {
     $ConnectionDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString($Color)
 }
 
-# Populate settings. If no broadcast address was explicitly configured,
-# calculate it automatically from the active IPv4 address and subnet prefix.
+# Populate settings. The broadcast address is not a setting: it is calculated from the
+# selected network adapter before every wake. Here it is only detected for the log.
 $script:DetectionMessage = $null
 Update-AdapterList -SelectId $Config.AdapterId
-if ([string]::IsNullOrWhiteSpace($Config.BroadcastAddress)) {
-    try {
-        $detected = Get-ActiveAdapterInfo
-        $Config.BroadcastAddress = $detected.Broadcast
-        $script:DetectionMessage = "Detected $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'; broadcast $($detected.Broadcast)."
-    }
-    catch {
-        # Leave the field blank so the user can enter a value manually.
-        $Config.BroadcastAddress = ""
-        $script:DetectionMessage = "Broadcast detection failed: $($_.Exception.Message)"
-    }
+try {
+    $detected = Get-ActiveAdapterInfo
+    $script:DetectionMessage = "Detected $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'; broadcast $($detected.Broadcast)."
+}
+catch {
+    $script:DetectionMessage = "Broadcast detection failed: $($_.Exception.Message)"
 }
 
 $TenantBox.Text = $Config.TenantId
 $ClientBox.Text = $Config.ClientId
 $ThumbBox.Text = $Config.CertificateThumbprint
-$BroadcastBox.Text = $Config.BroadcastAddress
 $BatchBox.Text = [string]$Config.DevicesPerBatch
 $SecureOnBox.Text = [string]$Config.SecureOn
 foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
@@ -949,8 +936,7 @@ function Set-Busy {
     param([bool]$Busy, [string]$Message = "")
     $RefreshButton.IsEnabled = -not $Busy
     $WakeSelectedButton.IsEnabled = -not $Busy
-    $PingButton.IsEnabled = -not $Busy
-    $WinRMButton.IsEnabled = -not $Busy
+    $CheckButton.IsEnabled = -not $Busy
     $SaveSettingsButton.IsEnabled = -not $Busy
     $BusyProgress.Visibility = if ($Busy) { "Visible" } else { "Collapsed" }
     $BusyProgress.IsIndeterminate = $Busy
@@ -1007,7 +993,7 @@ function Update-SearchIndex {
         $item | Add-Member -NotePropertyName RowId -NotePropertyValue $row -Force
         # reachability is not kept between inventories
         $item | Add-Member -Force -NotePropertyMembers @{
-            PingState = ""; PingInfo = "Not checked"; WinRMState = ""; WinRMInfo = "Not checked"
+            PingState = ""; PingInfo = "Not checked"; WinRMState = ""; WinRMInfo = "Not checked"; RDPState = ""; RDPInfo = "Not checked"
         }
         $row++
     }
@@ -1137,7 +1123,7 @@ function Update-ColumnWidths {
     $last = $DeviceGrid.Columns.Count - 1
     for ($index = 1; $index -le $last; $index++) {
         $column = $DeviceGrid.Columns[$index]
-        # the Ping and WinRM dot columns have a fixed width
+        # the Ping, WinRM and RDP dot columns have a fixed width
         if ($column -isnot [System.Windows.Controls.DataGridTextColumn]) { continue }
         $name = $column.Binding.Path.Path
 
@@ -1197,7 +1183,7 @@ function Save-InventoryCache {
         [ordered]@{
             TenantId = $script:Config.TenantId
             SavedAt  = (Get-Date).ToString("o")
-            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, RowId, PingState, PingInfo, WinRMState, WinRMInfo, WiFiMAC, WirelessIP)
+            Devices  = @($script:Inventory | Select-Object * -ExcludeProperty Selected, RowId, PingState, PingInfo, WinRMState, WinRMInfo, RDPState, RDPInfo, WiFiMAC, WirelessIP)
         } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temp -Encoding utf8
         Move-Item -LiteralPath $temp -Destination $script:CachePath -Force
     }
@@ -1263,7 +1249,7 @@ function Start-Worker {
 $script:WorkerTimer.Add_Tick({
 
     # reachability results are shown while the check is still running
-    if ($script:WorkerKind -in "Ping check","WinRM check") { Receive-CheckResults }
+    if ($script:WorkerKind -eq "Check") { Receive-CheckResults }
 
     if (-not $script:WorkerHandle -or -not $script:WorkerHandle.IsCompleted) {
         return
@@ -1307,11 +1293,11 @@ $script:WorkerTimer.Add_Tick({
             }
         }
 
-        elseif ($script:WorkerKind -in "Ping check","WinRM check") {
+        elseif ($script:WorkerKind -eq "Check") {
             Receive-CheckResults
-            $summary = "$($script:WorkerKind): $($script:CheckReachable) of $($script:CheckDone) checked devices reachable."
+            $summary = "Check: $($script:CheckDone) of $($script:CheckTotal) devices checked. Reachable: ping $($script:CheckCounts.Ping), WinRM $($script:CheckCounts.WinRM), RDP $($script:CheckCounts.RDP)."
             if ($script:CheckDone -lt $script:CheckTotal) {
-                Add-Log "$summary Cancelled before $($script:CheckTotal - $script:CheckDone) devices were checked." "WARN"
+                Add-Log "$summary Cancelled before $($script:CheckTotal - $script:CheckDone) devices were fully checked." "WARN"
             }
             else { Add-Log $summary "SUCCESS" }
         }
@@ -1682,43 +1668,57 @@ $script:WakeWorkerCode = {
 
 # ============================== REACHABILITY CHECKS ==============================
 
-# Ping: ICMP echo. WinRM: a TCP connection to port 5985 (HTTP) or 5986 (HTTPS); it does not sign in.
-# Each device is tried by hostname first, then by the wired IP addresses from Intune.
-# Results are put on a queue, so the table is updated while the check is still running.
+# One check covers three tests, all running at the same time for every device:
+#   Ping:  ICMP echo.
+#   WinRM: a TCP connection to port 5985 (HTTP) or 5986 (HTTPS).
+#   RDP:   a TCP connection to port 3389.
+# The port tests do not sign in. Each device is tried by hostname first, then by the wired
+# IP addresses from Intune. Results are put on a queue, so the table is updated while the
+# check is still running.
 $script:CheckWorkerCode = {
-    param($kind, $devices, $cancel, $queue)
+    param($devices, $cancel, $queue)
 
     $timeout = 2000
-    $entries = foreach ($d in $devices) {
-        $targets = @(@("$($d.DeviceName)") + @("$($d.WiredIP)" -split ',\s*') | Where-Object { $_ } | Select-Object -Unique)
-        $candidates = @(foreach ($target in $targets) {
-            if ($kind -eq "WinRM") { foreach ($port in 5985, 5986) { @{ Target = $target; Port = $port } } }
-            else { @{ Target = $target; Port = 0 } }
-        })
-        @{ Device = $d; Candidates = $candidates; Next = 0; Done = $false; Detail = ""; Tried = "$($targets -join ', ')" }
+    $ports = @{ WinRM = @(5985, 5986); RDP = @(3389) }
+    $failed = @{
+        Ping  = "no reply"
+        WinRM = "ports 5985 and 5986 not reachable"
+        RDP   = "port 3389 not reachable"
     }
-    $entries = @($entries)
+
+    $entries = @(foreach ($d in $devices) {
+        $targets = @(@("$($d.DeviceName)") + @("$($d.WiredIP)" -split ',\s*') | Where-Object { $_ } | Select-Object -Unique)
+        $tracks = @(foreach ($kind in "Ping","WinRM","RDP") {
+            $candidates = @(foreach ($target in $targets) {
+                if ($kind -eq "Ping") { @{ Target = $target; Port = 0 } }
+                else { foreach ($port in $ports[$kind]) { @{ Target = $target; Port = $port } } }
+            })
+            @{ Kind = $kind; Candidates = $candidates; Next = 0; Done = $false; Detail = "" }
+        })
+        @{ Device = $d; Tracks = $tracks; Tried = "$($targets -join ', ')" }
+    })
 
     for ($offset = 0; $offset -lt $entries.Count -and -not $cancel.Requested; $offset += 40) {
         $chunk = @($entries | Select-Object -Skip $offset -First 40)
+        $tracks = @(foreach ($entry in $chunk) { foreach ($track in $entry.Tracks) { $track } })
 
-        # one attempt per device and round, all devices of the chunk at the same time
+        # one attempt per test and round; all tests of all devices in the chunk run at the same time
         while (-not $cancel.Requested) {
-            $active = @($chunk | Where-Object { -not $_.Done -and $_.Next -lt $_.Candidates.Count })
+            $active = @($tracks | Where-Object { -not $_.Done -and $_.Next -lt $_.Candidates.Count })
             if ($active.Count -eq 0) { break }
 
-            $jobs = @(foreach ($entry in $active) {
-                $candidate = $entry.Candidates[$entry.Next]
-                $entry.Next++
-                $job = @{ Entry = $entry; Candidate = $candidate; Task = $null; Client = $null }
+            $jobs = @(foreach ($track in $active) {
+                $candidate = $track.Candidates[$track.Next]
+                $track.Next++
+                $job = @{ Track = $track; Candidate = $candidate; Task = $null; Client = $null }
                 try {
-                    if ($kind -eq "WinRM") {
-                        $job.Client = [System.Net.Sockets.TcpClient]::new()
-                        $job.Task = $job.Client.ConnectAsync([string]$candidate.Target, [int]$candidate.Port)
-                    }
-                    else {
+                    if ($track.Kind -eq "Ping") {
                         $job.Client = [System.Net.NetworkInformation.Ping]::new()
                         $job.Task = $job.Client.SendPingAsync([string]$candidate.Target, [int]$timeout)
+                    }
+                    else {
+                        $job.Client = [System.Net.Sockets.TcpClient]::new()
+                        $job.Task = $job.Client.ConnectAsync([string]$candidate.Target, [int]$candidate.Port)
                     }
                 }
                 catch {}
@@ -1734,18 +1734,16 @@ $script:CheckWorkerCode = {
             foreach ($job in $jobs) {
                 try {
                     if ($job.Task -and $job.Task.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
-                        if ($kind -eq "WinRM") {
-                            if ($job.Client.Connected) {
-                                $job.Entry.Done = $true
-                                $job.Entry.Detail = "port $($job.Candidate.Port) open on $($job.Candidate.Target)"
-                            }
-                        }
-                        else {
+                        if ($job.Track.Kind -eq "Ping") {
                             $reply = $job.Task.Result
                             if ($reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {
-                                $job.Entry.Done = $true
-                                $job.Entry.Detail = "reply from $($reply.Address) in $($reply.RoundtripTime) ms"
+                                $job.Track.Done = $true
+                                $job.Track.Detail = "reply from $($reply.Address) in $($reply.RoundtripTime) ms"
                             }
+                        }
+                        elseif ($job.Client.Connected) {
+                            $job.Track.Done = $true
+                            $job.Track.Detail = "port $($job.Candidate.Port) open on $($job.Candidate.Target)"
                         }
                     }
                 }
@@ -1757,16 +1755,20 @@ $script:CheckWorkerCode = {
         }
 
         foreach ($entry in $chunk) {
-            # after a cancel, devices that were not fully tried are left as they were
-            if (-not $entry.Done -and $entry.Next -lt $entry.Candidates.Count) { continue }
-            $detail = if ($entry.Done) { $entry.Detail }
-                elseif ($kind -eq "WinRM") { "ports 5985 and 5986 not reachable (tried $($entry.Tried))" }
-                else { "no reply (tried $($entry.Tried))" }
+            # after a cancel, tests that were not fully tried are left as they were
+            $results = @{}
+            foreach ($track in $entry.Tracks) {
+                if ($track.Done) { $results[$track.Kind] = @{ Reachable = $true; Detail = $track.Detail } }
+                elseif ($track.Next -ge $track.Candidates.Count) {
+                    $results[$track.Kind] = @{ Reachable = $false; Detail = "$($failed[$track.Kind]) (tried $($entry.Tried))" }
+                }
+            }
+            if ($results.Count -eq 0) { continue }
             $queue.Enqueue([PSCustomObject]@{
                 RowId = $entry.Device.RowId
                 DeviceName = $entry.Device.DeviceName
-                Reachable = [bool]$entry.Done
-                Detail = $detail
+                Results = $results
+                Complete = ($results.Count -eq $entry.Tracks.Count)
             })
         }
     }
@@ -1775,13 +1777,11 @@ $script:CheckWorkerCode = {
 $script:CheckQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
 $script:CheckTotal = 0
 $script:CheckDone = 0
-$script:CheckReachable = 0
+$script:CheckCounts = @{ Ping = 0; WinRM = 0; RDP = 0 }
 $script:CancelRequested = $false
 
-# Shows the results that have arrived so far as dots in the Ping or WinRM column.
+# Shows the results that have arrived so far as dots in the Ping, WinRM and RDP columns.
 function Receive-CheckResults {
-    $isPing = $script:WorkerKind -eq "Ping check"
-    $label = if ($isPing) { "Ping" } else { "WinRM" }
     $time = Get-Date -Format "HH:mm"
     $changed = $false
     $result = $null
@@ -1789,25 +1789,27 @@ function Receive-CheckResults {
         $row = [int]$result.RowId
         if ($row -lt 0 -or $row -ge $script:Inventory.Count) { continue }
         $item = $script:Inventory[$row]
-        $state = if ($result.Reachable) { "Yes" } else { "No" }
-        $info = "$label at ${time}: $($result.Detail)"
-        if ($isPing) { $item.PingState = $state; $item.PingInfo = $info }
-        else { $item.WinRMState = $state; $item.WinRMInfo = $info }
-
-        $script:CheckDone++
-        if ($result.Reachable) { $script:CheckReachable++ }
-        Add-Log "$($result.DeviceName): $label $($result.Detail)"
+        $parts = @()
+        foreach ($kind in "Ping","WinRM","RDP") {
+            $test = $result.Results[$kind]
+            if (-not $test) { continue }
+            $state = if ($test.Reachable) { "Yes" } else { "No" }
+            $item."${kind}State" = $state
+            $item."${kind}Info" = "$kind at ${time}: $($test.Detail)"
+            if ($test.Reachable) { $script:CheckCounts[$kind]++ }
+            $parts += "$kind $($state.ToLowerInvariant())"
+        }
+        if ($result.Complete) { $script:CheckDone++ }
+        Add-Log "$($result.DeviceName): $($parts -join ', ')"
         $changed = $true
     }
     if ($changed) {
         $DeviceGrid.Items.Refresh()
-        $StatusText.Text = "$($script:WorkerKind): $($script:CheckDone) of $($script:CheckTotal) checked, $($script:CheckReachable) reachable"
+        $StatusText.Text = "Check: $($script:CheckDone) of $($script:CheckTotal) devices checked"
     }
 }
 
 function Invoke-DeviceCheck {
-    param([ValidateSet("Ping","WinRM")][string]$Kind)
-
     $devices = @(Get-SelectedDevices)
     if ($devices.Count -eq 0) {
         [System.Windows.MessageBox]::Show("Tick at least one device first.","No devices selected") | Out-Null
@@ -1825,9 +1827,9 @@ function Invoke-DeviceCheck {
     $script:CheckQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
     $script:CheckTotal = $list.Count
     $script:CheckDone = 0
-    $script:CheckReachable = 0
+    $script:CheckCounts = @{ Ping = 0; WinRM = 0; RDP = 0 }
     $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
-    Start-Worker -Kind "$Kind check" -Code $script:CheckWorkerCode -Arguments @($Kind, $list, $script:CancelState, $script:CheckQueue)
+    Start-Worker -Kind "Check" -Code $script:CheckWorkerCode -Arguments @($list, $script:CancelState, $script:CheckQueue)
 }
 
 # ============================== EVENTS ==============================
@@ -1912,11 +1914,7 @@ $SaveSettingsButton.Add_Click({
         $script:Config.TenantId = $TenantBox.Text.Trim()
         $script:Config.ClientId = $ClientBox.Text.Trim()
         $script:Config.CertificateThumbprint = $ThumbBox.Text.Trim()
-        $script:Config.BroadcastAddress = $BroadcastBox.Text.Trim()
         $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
-        if ($script:Config.BroadcastAddress -and -not (Test-BroadcastAddress $script:Config.BroadcastAddress)) {
-            throw "Broadcast address must be an IPv4 address, for example 192.168.1.255."
-        }
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
         Read-MethodOptions
@@ -1981,14 +1979,15 @@ function Invoke-WakeSelection {
     }
 
     try {
-        $script:Config.BroadcastAddress = $BroadcastBox.Text.Trim()
         $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
         Read-MethodOptions
-        if ([string]::IsNullOrWhiteSpace($script:Config.BroadcastAddress)) {
+        # the broadcast address always comes from the selected adapter, as it is right now
+        $script:Config.BroadcastAddress = ""
+        if ($script:Config.SendSubnetBroadcast) {
+            Update-AdapterList -SelectId "$($AdapterList.SelectedItem.Id)"
             $script:Config.BroadcastAddress = (Get-ActiveAdapterInfo).Broadcast
-            $BroadcastBox.Text = $script:Config.BroadcastAddress
         }
     }
     catch {
@@ -2011,6 +2010,7 @@ function Invoke-WakeSelection {
         Add-Log "Another operation is already running." "WARN"
         return
     }
+    if ($cfg.SendSubnetBroadcast) { Add-Log "Subnet broadcast address: $($cfg.BroadcastAddress)." }
     # Send through the selected adapter, using the address it has right now.
     $cfg.SourceAddress = ""
     if ($script:Config.AdapterId) {
@@ -2029,26 +2029,18 @@ function Invoke-WakeSelection {
     $CancelButton.IsEnabled = $true
 }
 
-# Detect reloads the adapter list and fills in the broadcast address of the selected adapter.
+# Reloads the adapter list, for example after docking or connecting a VPN.
 $DetectButton.Add_Click({
-    try {
-        Update-AdapterList -SelectId "$($AdapterList.SelectedItem.Id)"
-        $selected = $AdapterList.SelectedItem
-        if ($selected.Id -and -not $selected.Info) {
-            throw "The selected adapter is not connected. Select another adapter or Automatic."
-        }
-        $detected = Get-ActiveAdapterInfo
-        $BroadcastBox.Text = $detected.Broadcast
-        Add-Log "Detected $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'; broadcast $($detected.Broadcast)."
+    Update-AdapterList -SelectId "$($AdapterList.SelectedItem.Id)"
+    $selected = $AdapterList.SelectedItem
+    if ($selected.Id -and -not $selected.Info) {
+        Add-Log "The selected adapter is not connected. Windows chooses the route until it is connected again." "WARN"
     }
-    catch {
-        Add-Log $_.Exception.Message "ERROR"
-        [System.Windows.MessageBox]::Show($_.Exception.Message,"Detection failed") | Out-Null
-    }
+    else { Add-Log "Network adapters reloaded." }
     Update-PendingState
 })
 
-# Selecting an adapter fills in its broadcast address. It takes effect with Apply settings or the next wake.
+# The selection takes effect with Apply settings or the next wake.
 $AdapterList.Add_SelectionChanged({
     if ($script:AdapterListLoading) { return }
     $selected = $AdapterList.SelectedItem
@@ -2056,7 +2048,6 @@ $AdapterList.Add_SelectionChanged({
     try {
         if ($selected.Info -or -not $selected.Id) {
             $detected = Get-ActiveAdapterInfo
-            $BroadcastBox.Text = $detected.Broadcast
             Add-Log "Adapter '$($selected.Label)': broadcast $($detected.Broadcast) from $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'."
         }
     }
@@ -2083,7 +2074,7 @@ $CancelButton.Add_Click({
     $CancelButton.IsEnabled = $false
     $StatusText.Text = "Cancelling..."
 
-    if ($script:WorkerKind -in "Wake","Ping check","WinRM check") {
+    if ($script:WorkerKind -in "Wake","Check") {
         $script:CancelState.Requested = $true
         if ($script:WorkerKind -eq "Wake") { Add-Log "Cancel requested. Packets already sent cannot be recalled." "WARN" }
         else { Add-Log "Cancel requested. Results received so far are kept." "WARN" }
@@ -2094,8 +2085,7 @@ $CancelButton.Add_Click({
     }
 })
 
-$PingButton.Add_Click({ Invoke-DeviceCheck -Kind Ping })
-$WinRMButton.Add_Click({ Invoke-DeviceCheck -Kind WinRM })
+$CheckButton.Add_Click({ Invoke-DeviceCheck })
 
 # Ticked rows are marked with a green bar and tint (see the DataGridRow style).
 $DeviceGrid.Add_LoadingRow({
@@ -2125,7 +2115,7 @@ $DeviceGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
 })
 
 # Show "unsaved changes" as soon as anything on the Settings tab differs from what was applied.
-foreach ($box in $TenantBox, $ClientBox, $ThumbBox, $BroadcastBox, $SecureOnBox, $BatchBox) {
+foreach ($box in $TenantBox, $ClientBox, $ThumbBox, $SecureOnBox, $BatchBox) {
     $box.Add_TextChanged({ Update-PendingState })
 }
 foreach ($check in @($SettingsWindowsOnly) + @($script:MethodNames | ForEach-Object { Get-Variable $_ -ValueOnly })) {
@@ -2162,7 +2152,7 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
 })
 
 # The Select column holds tick boxes, not text, so it is left out of copied data.
-# The Ping and WinRM columns are copied as Yes or No (empty when not checked).
+# The Ping, WinRM and RDP columns are copied as Yes or No (empty when not checked).
 $DeviceGrid.Add_CopyingRowClipboardContent({
     param($source, $e)
     for ($i = $e.ClipboardRowContent.Count - 1; $i -ge 0; $i--) {
