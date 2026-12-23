@@ -8,11 +8,9 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 
 ## Features
 
-- Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
-- Built-in certificate generation
+- Certificate-based (app-only) sign-in to Microsoft Graph
 - Device list from Intune
-- Search, sort and copy of the device table
-- Wake selected devices with a built-in magic packet, with selectable destinations and ports
+- Wake selected devices with a built-in magic packet
 - **Check** button that tests ping, WinRM and RDP for the selected devices
 - Settings and last inventory saved between restarts
 
@@ -51,9 +49,12 @@ pwsh -File .\Intune-WoL-Manager.ps1
 
 If Windows blocks the downloaded script, review it and then run `Unblock-File .\Intune-WoL-Manager.ps1`.
 
-### 3. Create the certificate
+### 3. Configure and connect
 
-1. In **Settings** (gear button), under **Authentication**, enter a name and choose the certificate options, click **Generate certificate** above them and confirm. The certificate is added to the My certificate store of the current user (`CurrentUser\My`), the public `.cer` file is saved and the thumbprint is filled in.
+1. Open **Settings** (gear button) and enter your **Tenant ID** and **Application (client) ID** under **Authentication**.
+2. Provide a certificate:
+   - **Existing certificate:** Enter its thumbprint.
+   - **New certificate:** Configure the options below, click **Generate certificate**, and confirm. The certificate is added to `CurrentUser\My`, the `.cer` file is exported, and the thumbprint is filled in automatically.
 
    | Option | Default | Other choices |
    |---|---|---|
@@ -63,15 +64,8 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
    | Signature | SHA-256 | SHA-384, SHA-512 |
    | Exportable private key | Off | On |
 
-2. Upload the `.cer` file in your app registration under **Certificates & secrets** > **Certificates**.
-
-A tenant can limit the certificate validity with the application policy **Restrict max certificate lifetime**. See [Configure restrictions on how applications can be configured](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-app-management-policies).
-
-### 4. Connect
-
-Enter the tenant ID, client ID and certificate thumbprint under **Microsoft Graph settings** in **Settings** (gear button), then click **Authenticate**, which tests these values and saves them if the connection works. After a successful authentication the same button reads **Test connection**; it turns back into **Authenticate** when you change a value.  All other settings are saved automatically and never contact Microsoft Graph: tick boxes at once, text fields when you leave them or press Enter. An invalid value is not saved, and the reason is shown in its box.
-
-The inventory options are under **Inventory settings**. The remaining options are under **WoL settings**. **Reset to default** under **Magic packet methods** also clears the SecureOn password. Every **Reset to default** link saves its box at once.
+3. Upload the `.cer` file to your app registration under **Certificates & secrets** > **Certificates**. (A tenant policy may restrict maximum validity; see [Configure restrictions on how applications can be configured](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-app-management-policies).)
+4. Click **Authenticate**. Settings are saved automatically.
 
 ## Usage
 
@@ -114,7 +108,7 @@ Packets are sent to the Ethernet MAC address of the device, one for every enable
 
 ## Network adapter and broadcast address
 
-The adapter is chosen automatically. Windows chooses the route for the packets, and the broadcast address is calculated before every wake from the best adapter with a default gateway: physical before VPN or virtual, wired before Wi-Fi. The address is written to the log.
+The adapter is chosen automatically. Windows chooses the route for the packets, and the broadcast address is calculated before every wake from the best adapter with a default gateway: physical before VPN or virtual, wired before non-wired. The address is written to the log.
 
 ## Inventory options
 
@@ -152,7 +146,7 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 - Uses the Microsoft Graph `beta` endpoint, which can change without notice.
 - Intune provides at most one Ethernet MAC per device here, so docks, USB adapters and second network ports may be missing.
 - **Wired IP** is what Intune last recorded. It can be empty or out of date.
-- Waking over Wi-Fi is not supported.
+- Waking over Ethernet only is supported; other connection types are not.
 
 ## Security
 
