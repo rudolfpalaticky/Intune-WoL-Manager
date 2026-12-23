@@ -10,7 +10,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 
 - Certificate-based (app-only) sign-in to Microsoft Graph, with no client secret
 - Built-in certificate generation
-- Device list with hostname, primary user, Ethernet MAC, wired IP, model, OS, OS version and last check-in
+- Device list from Intune
 - Search, sort and copy of the device table
 - Wake selected devices with a built-in magic packet, with selectable destinations and ports
 - **Check** button that tests ping, WinRM and RDP for the selected devices
@@ -69,26 +69,19 @@ A tenant can limit the certificate validity with the application policy **Restri
 
 ### 4. Connect
 
-Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection is tested, and the values are saved and used for **Refresh inventory** only if the test succeeds.
-
-- **Apply settings** tests the connection only when these three values change.
-- **Test connection** tests the values entered without saving them.
-- **Unsaved changes** is shown while something on the tab has not been applied.
-- **Reset to default** restores the defaults of the **Network adapter**, **Magic packet methods**, **Device check** and **Inventory** boxes. Click **Apply settings** to save.
+Enter the tenant ID, client ID and certificate thumbprint on the **Settings** tab, then click **Apply settings**.
 
 ## Usage
 
 1. Click **Refresh inventory**.
-2. Tick devices, or tick the box in the header of the first column to select all rows shown.
+2. Tick the devices.
 3. Click **Wake selected** and confirm.
 
-**Cancel** stops the running operation. Packets already sent cannot be recalled. A "Sent" entry in the log means the packets left your computer; it does not confirm that the device woke up.
-
-Drag the gap between the table and the execution log to change the height of the log.
+A "Sent" entry in the log means the packets left your computer; it does not confirm that the device woke up.
 
 ### Check (ping, WinRM and RDP)
 
-Tick devices and click **Check**. The enabled tests run in parallel and the results appear as dots in the last columns of the table: green is reachable, red is not reachable, a grey ring is not checked.
+Tick devices and click **Check**. Green is reachable, red is not reachable.
 
 | Column | Test | Default |
 |---|---|---|
@@ -96,21 +89,7 @@ Tick devices and click **Check**. The enabled tests run in parallel and the resu
 | **WinRM** | TCP port 5985 or 5986 | Off |
 | **RDP** | TCP port 3389 | Off |
 
-Enable or disable the tests under **Device check** on the **Settings** tab. A disabled test has no column. The port tests do not sign in, so green means only that the port is open. Results are not saved.
-
-### Search
-
-Type in the search box to filter on any column. A MAC address can be typed with dashes, with colons or without separators. Click **✕** in the box or press **Esc** to clear the search.
-
-### Copy
-
-| Action | How |
-|---|---|
-| Select | Click a cell, drag for a range, or press Ctrl+A for the whole table |
-| Copy | Ctrl+C, or right-click > **Copy** |
-| Copy with column names | Right-click > **Copy with headers** |
-
-Cells are copied as tab-separated text. The tick box, **Ping**, **WinRM** and **RDP** columns and the empty column at the right cannot be highlighted or copied.
+Enable or disable the tests under **Device check** on the **Settings** tab.
 
 ## Magic packet methods
 
