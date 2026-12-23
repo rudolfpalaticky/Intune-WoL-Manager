@@ -823,7 +823,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <TextBlock x:Name="ConnectionText" Text="Not connected" Foreground="#9CA3AF" VerticalAlignment="Center"/>
       <Button x:Name="TestConnectionButton" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" AutomationProperties.Name="Test connection" Style="{StaticResource SecondaryButton}"
               Width="28" Height="28" MinWidth="0" Padding="0" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"
-              ToolTip="Test connection (uses the values on the Settings tab, without saving them)"/>
+              ToolTip="Test connection"/>
     </StackPanel>
 
     <!-- Status footer -->
