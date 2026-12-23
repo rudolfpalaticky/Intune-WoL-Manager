@@ -1,5 +1,7 @@
 # Intune WoL Manager
 
+**Version 1.0**
+
 A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
 
 ![Intune WoL Manager device list](docs/screenshot.png)
@@ -87,17 +89,16 @@ Enter the tenant ID, client ID and certificate thumbprint, then click **Apply se
 
 Each group of settings is in its own framed box: **Microsoft Graph authentication**, **New certificate**, **Network adapter**, **Magic packet methods**, **SecureOn password**, **Device check** and **Inventory**.
 
-Every box except **Microsoft Graph authentication** and **SecureOn password** has a **Reset to default** button at its top right:
+The boxes with saved options have a **Reset to default** button at their top right. **Microsoft Graph authentication** and **SecureOn password** have none, and neither does **New certificate**, because its options are not saved:
 
 | Box | Reset to default restores |
 |---|---|
-| New certificate | 2048-bit, SHA-256, 2 years, private key not exportable |
 | Network adapter | Automatic |
 | Magic packet methods | Subnet broadcast, UDP port 9 |
 | Device check | Ping only |
 | Inventory | 10 devices per Graph batch, Windows devices only |
 
-A reset only fills in the fields of its box. Like any other change, it is saved when you click **Apply settings**, and **Unsaved changes** is shown until then. The certificate options are not saved at all; they apply to the next **Generate certificate**.
+A reset only fills in the fields of its box. Like any other change, it is saved when you click **Apply settings**, and **Unsaved changes** is shown until then.
 
 ## Usage
 

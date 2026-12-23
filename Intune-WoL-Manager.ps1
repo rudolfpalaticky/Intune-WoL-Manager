@@ -16,6 +16,7 @@
     - Certificate with private key in CurrentUser\My or LocalMachine\My
 
 .NOTES
+    Version 1.0
     Copyright (c) 2026 Rudolf Palaticky. Released under the MIT License.
     https://github.com/rudolfpalaticky/Intune-WoL-Manager
 
@@ -24,6 +25,9 @@
 #>
 
 # ============================== CONFIGURATION ==============================
+
+# Shown in the window title, the footer and the execution log.
+$script:AppVersion = "1.0"
 
 $script:Config = [ordered]@{
     TenantId                = "YOUR-TENANT-ID"
@@ -573,11 +577,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <!-- New certificate: options on the left, the button that uses them on the right -->
             <Border Style="{StaticResource SettingsBox}">
               <StackPanel>
-                <DockPanel Margin="0,0,0,6">
-                  <Button x:Name="ResetCertificateButton" Style="{StaticResource ResetButton}"
-                          ToolTip="Restore 2048-bit, SHA-256, 2 years and a private key that is not exportable"/>
-                  <TextBlock Text="New certificate" Style="{StaticResource BoxTitle}"/>
-                </DockPanel>
+                <TextBlock Text="New certificate" Style="{StaticResource BoxTitle}" Margin="0,0,0,6"/>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" MinWidth="110"/>
@@ -737,7 +737,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <TextBlock x:Name="StatusText" Text="Ready" Foreground="#9CA3AF" VerticalAlignment="Center"/>
       <ProgressBar x:Name="BusyProgress" Grid.Column="1" Height="4" Width="200" VerticalAlignment="Center"
                    IsIndeterminate="False" Visibility="Collapsed" Margin="12,0,0,0"/>
-      <TextBlock Grid.Column="3" Text="Intune WoL Manager · © 2026 Rudolf Palaticky" Foreground="#64748B" VerticalAlignment="Center"/>
+      <TextBlock x:Name="FooterText" Grid.Column="3" Text="Intune WoL Manager · © 2026 Rudolf Palaticky" Foreground="#64748B" VerticalAlignment="Center"/>
     </Grid>
   </Grid>
 </Window>
@@ -755,13 +755,16 @@ $controlNames = @(
     "AdapterList","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
-    "StatusText","BusyProgress","CancelButton","DetectButton",
-    "ResetCertificateButton","ResetAdapterButton","ResetChecksButton","ResetInventoryButton"
+    "StatusText","BusyProgress","CancelButton","DetectButton","FooterText",
+    "ResetAdapterButton","ResetChecksButton","ResetInventoryButton"
 )
 
 foreach ($name in $controlNames) {
     Set-Variable -Name $name -Value $script:Window.FindName($name) -Scope Script
 }
+
+$script:Window.Title = "Intune WoL Manager $($script:AppVersion)"
+$FooterText.Text = "Intune WoL Manager $($script:AppVersion) · © 2026 Rudolf Palaticky"
 
 # ============================== APPLICATION STATE ==============================
 
@@ -2201,8 +2204,8 @@ $ResetMethodsButton.Add_Click({
     Add-Log "Magic packet methods reset to default. Click Apply settings to save."
 })
 
-# The other "Reset to default" buttons. Like every change on the Settings tab,
-# a reset only fills in the fields; it is saved with Apply settings.
+# The other "Reset to default" buttons, only on sections whose settings are saved.
+# Like every change on the Settings tab, a reset only fills in the fields; it is saved with Apply settings.
 $ResetChecksButton.Add_Click({
     foreach ($name in $script:CheckNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:CheckDefaults[$name] }
     Add-Log "Device check reset to default. Click Apply settings to save."
@@ -2217,15 +2220,6 @@ $ResetInventoryButton.Add_Click({
 $ResetAdapterButton.Add_Click({
     # the first entry is always Automatic; the selection handler logs it and updates the pending state
     if ($AdapterList.SelectedIndex -ne 0) { $AdapterList.SelectedIndex = 0 }
-})
-
-# Certificate options are not saved; they only apply to the next Generate certificate.
-$ResetCertificateButton.Add_Click({
-    $Key2048.IsChecked = $true
-    $Hash256.IsChecked = $true
-    $ValidityBox.Text = "2"
-    $ValidityYears.IsChecked = $true
-    $ExportableKeyBox.IsChecked = $false
 })
 
 function Invoke-WakeSelection {
@@ -2433,7 +2427,7 @@ $CopyWithHeadersMenu.Add_Click({ Copy-GridCells -WithHeaders })
 
 # ============================== START ==============================
 
-Add-Log "Application started."
+Add-Log "Intune WoL Manager $($script:AppVersion) started."
 if ($script:SettingsLoadMessage) { Add-Log $script:SettingsLoadMessage }
 
 # No thumbprint yet: fill in the newest valid certificate this app generated earlier, if there is one.
