@@ -116,6 +116,28 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Settings tab: every section sits in the same framed box -->
+    <Style x:Key="SettingsBox" TargetType="Border">
+      <Setter Property="Background" Value="#172033"/>
+      <Setter Property="BorderBrush" Value="#374151"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="14,10,14,12"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+    <Style x:Key="BoxTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="ResetButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Content" Value="Reset to default"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Margin" Value="12,0,0,0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="DockPanel.Dock" Value="Right"/>
+    </Style>
     <Style TargetType="TextBox">
       <Setter Property="Background" Value="#111827"/>
       <Setter Property="Foreground" Value="#F9FAFB"/>
@@ -395,7 +417,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Grid Width="260">
-              <TextBox x:Name="SearchBox" ToolTip="Search all columns"/>
+              <TextBox x:Name="SearchBox" ToolTip="Search all columns" Padding="9,7,30,7"/>
               <!-- placeholder: shown while empty, clicks pass through to the box -->
               <TextBlock Text="🔍 Search all columns..." Foreground="#9CA3AF" Margin="12,0,0,0"
                          VerticalAlignment="Center" IsHitTestVisible="False">
@@ -410,6 +432,20 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                   </Style>
                 </TextBlock.Style>
               </TextBlock>
+              <!-- clear button: shown only while the box contains text -->
+              <Button x:Name="ClearSearchButton" Content="✕" ToolTip="Clear search (Esc)" HorizontalAlignment="Right"
+                      VerticalAlignment="Center" Margin="0,0,4,0" Padding="7,2" Background="Transparent" BorderThickness="0"
+                      Foreground="#9CA3AF" FontWeight="Normal" Focusable="False">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+              </Button>
             </Grid>
             <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh inventory" Margin="8,0,0,0"/>
             <TextBlock x:Name="DeviceCountText" Grid.Column="2" Text="No inventory loaded" Foreground="#9CA3AF"
@@ -523,15 +559,25 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
           </Grid.RowDefinitions>
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="18" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Microsoft Graph authentication" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
-            <TextBlock Text="Tenant ID" Foreground="#9CA3AF"/><TextBox x:Name="TenantBox" Margin="0,4,0,12"/>
-            <TextBlock Text="Application (client) ID" Foreground="#9CA3AF"/><TextBox x:Name="ClientBox" Margin="0,4,0,12"/>
-            <TextBlock Text="Certificate thumbprint" Foreground="#9CA3AF"/>
-            <TextBox x:Name="ThumbBox" Margin="0,4,0,12"/>
-            <!-- New certificate: options on the left, the button that uses them on the right -->
-            <Border Background="#172033" BorderBrush="#374151" BorderThickness="1" CornerRadius="6" Padding="14,10,14,12" Margin="0,2,0,10">
+            <Border Style="{StaticResource SettingsBox}">
               <StackPanel>
-                <TextBlock Text="New certificate" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="Microsoft Graph authentication" Style="{StaticResource BoxTitle}" Margin="0,0,0,8"/>
+                <TextBlock Text="Tenant ID" Foreground="#9CA3AF"/><TextBox x:Name="TenantBox" Margin="0,4,0,12"/>
+                <TextBlock Text="Application (client) ID" Foreground="#9CA3AF"/><TextBox x:Name="ClientBox" Margin="0,4,0,12"/>
+                <TextBlock Text="Certificate thumbprint" Foreground="#9CA3AF"/>
+                <TextBox x:Name="ThumbBox" Margin="0,4,0,8"/>
+                <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
+                           Foreground="#9CA3AF" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <!-- New certificate: options on the left, the button that uses them on the right -->
+            <Border Style="{StaticResource SettingsBox}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                  <Button x:Name="ResetCertificateButton" Style="{StaticResource ResetButton}"
+                          ToolTip="Restore 2048-bit, SHA-256, 2 years and a private key that is not exportable"/>
+                  <TextBlock Text="New certificate" Style="{StaticResource BoxTitle}"/>
+                </DockPanel>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" MinWidth="110"/>
@@ -573,9 +619,12 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                            Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,8,0,0"/>
               </StackPanel>
             </Border>
-            <Separator Background="#475569" Margin="0,8,0,16"/>
-            <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
-            <TextBlock Text="Network adapter" Foreground="#9CA3AF"/>
+            <Border Style="{StaticResource SettingsBox}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                  <Button x:Name="ResetAdapterButton" Style="{StaticResource ResetButton}" ToolTip="Select Automatic"/>
+                  <TextBlock Text="Network adapter" Style="{StaticResource BoxTitle}"/>
+                </DockPanel>
             <ListBox x:Name="AdapterList" Margin="0,4,0,4" Background="#111827" BorderBrush="#475569" BorderThickness="1"
                      SelectionMode="Single" HorizontalContentAlignment="Stretch"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
@@ -590,9 +639,17 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             </ListBox>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,8"
                        Text="Packets are sent through the selected adapter. The subnet broadcast goes to the broadcast address of that adapter, calculated before every wake. Automatic lets Windows choose the route and uses the best adapter: one with a default gateway, physical before VPN or virtual, wired before Wi-Fi."/>
-            <Button x:Name="DetectButton" Content="Refresh adapters" HorizontalAlignment="Left" Margin="0,0,0,12"
+            <Button x:Name="DetectButton" Content="Refresh adapters" HorizontalAlignment="Left" Margin="0"
                     ToolTip="Reload the list of network adapters, for example after docking or connecting a VPN"/>
-            <TextBlock Text="Magic packet methods" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SettingsBox}">
+              <StackPanel>
+                <DockPanel>
+                  <Button x:Name="ResetMethodsButton" Style="{StaticResource ResetButton}"
+                          ToolTip="Restore subnet broadcast and UDP port 9"/>
+                  <TextBlock Text="Magic packet methods" Style="{StaticResource BoxTitle}"/>
+                </DockPanel>
             <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (broadcast address of the selected adapter)"/>
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
@@ -605,28 +662,45 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <CheckBox x:Name="SendPort0" Content="Port 0: reserved port, rarely needed and may be refused by the system"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="5,2,0,0"
                        Text="The network adapter looks for the magic pattern, not the port. The port matters mainly for firewalls and routers on the way, so change it only if yours expect another one."/>
-            <Button x:Name="ResetMethodsButton" Content="Reset methods to default" HorizontalAlignment="Left" Margin="0,8,0,14"/>
-            <TextBlock Text="SecureOn password (optional; 8 or 12 hex digits)" Foreground="#9CA3AF"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SettingsBox}">
+              <StackPanel>
+                <TextBlock Text="SecureOn password" Style="{StaticResource BoxTitle}" Margin="0,0,0,8"/>
+            <TextBlock Text="Optional; 8 or 12 hex digits" Foreground="#9CA3AF"/>
             <TextBox x:Name="SecureOnBox" Width="180" HorizontalAlignment="Left" Margin="0,4,0,4"/>
-            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0"
                        Text="SecureOn is an optional Wake-on-LAN password that some network adapters support. If it is set on a device (BIOS/UEFI or adapter settings), that device wakes only when the packet carries the same value. Leave empty if your devices do not use it. Format: AA-BB-CC-DD-EE-FF or 8 hex digits. It is stored and sent unencrypted."/>
-            <Separator Background="#475569" Margin="0,8,0,16"/>
-            <TextBlock Text="Device check" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SettingsBox}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                  <Button x:Name="ResetChecksButton" Style="{StaticResource ResetButton}" ToolTip="Enable ping only"/>
+                  <TextBlock Text="Device check" Style="{StaticResource BoxTitle}"/>
+                </DockPanel>
             <TextBlock Text="Tests run by the Check button on the Devices tab" Foreground="#9CA3AF" Margin="0,0,0,2"/>
             <CheckBox x:Name="CheckPing" Content="Ping (ICMP echo)" IsChecked="True"/>
             <CheckBox x:Name="CheckWinRM" Content="WinRM (TCP port 5985 or 5986)"/>
             <CheckBox x:Name="CheckRDP" Content="RDP (TCP port 3389)"/>
-            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,4,0,12"
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,4,0,0"
                        Text="Only the enabled tests are run, and only they have a column on the Devices tab. With no test enabled, the Check button is hidden."/>
-            <Separator Background="#475569" Margin="0,8,0,16"/>
-            <TextBlock Text="Inventory" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SettingsBox}" Margin="0">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}"
+                          ToolTip="Restore 10 devices per batch and Windows devices only"/>
+                  <TextBlock Text="Inventory" Style="{StaticResource BoxTitle}"/>
+                </DockPanel>
             <TextBlock Text="Devices per Graph batch (1 to 10)" Foreground="#9CA3AF"/>
             <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,4"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
                        Text="How many devices are read from Microsoft Graph in one batch request during Refresh inventory. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429)."/>
             <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
-            <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
-                       Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,20,0,0"/>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
           <!-- Always visible, whatever the scroll position -->
@@ -676,12 +750,13 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 
 $controlNames = @(
     "ConnectionDot","ConnectionText","TestConnectionButton","CheckPing","CheckWinRM","CheckRDP",
-    "SearchBox","RefreshButton","DeviceCountText",
+    "SearchBox","ClearSearchButton","RefreshButton","DeviceCountText",
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","CheckButton","LogRow",
     "AdapterList","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
-    "StatusText","BusyProgress","CancelButton","DetectButton"
+    "StatusText","BusyProgress","CancelButton","DetectButton",
+    "ResetCertificateButton","ResetAdapterButton","ResetChecksButton","ResetInventoryButton"
 )
 
 foreach ($name in $controlNames) {
@@ -823,6 +898,9 @@ $script:CheckNames = "CheckPing","CheckWinRM","CheckRDP"
 $script:CertificateSubject = "CN=Intune-WoL-Manager-GraphAuth"
 $script:MethodDefaults = @{}
 foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
+$script:CheckDefaults = @{}
+foreach ($name in $script:CheckNames) { $script:CheckDefaults[$name] = $script:Config[$name] }
+$script:InventoryDefaults = @{ DevicesPerBatch = $script:Config.DevicesPerBatch; WindowsOnly = $script:Config.WindowsOnly }
 
 function Test-SecureOn {
     param([string]$Text)
@@ -1948,6 +2026,19 @@ $SearchBox.Add_TextChanged({
     $script:SearchDelay.Start()
 })
 
+# Clear the search with the ✕ button in the box, or with Esc while typing.
+$ClearSearchButton.Add_Click({
+    $SearchBox.Clear()
+    [void]$SearchBox.Focus()
+})
+$SearchBox.Add_PreviewKeyDown({
+    param($source, $e)
+    if ($e.Key -eq [System.Windows.Input.Key]::Escape -and $SearchBox.Text) {
+        $SearchBox.Clear()
+        $e.Handled = $true
+    }
+})
+
 $RefreshButton.Add_Click({
     if ($TenantBox.Text -match '^YOUR-' -or $ClientBox.Text -match '^YOUR-' -or $ThumbBox.Text -match '^YOUR-') {
         [System.Windows.MessageBox]::Show("Complete Tenant ID, Client ID and certificate thumbprint in Settings first.","Configuration required") | Out-Null
@@ -2107,7 +2198,34 @@ function Read-MethodOptions {
 
 $ResetMethodsButton.Add_Click({
     foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:MethodDefaults[$name] }
-    Add-Log "Magic packet methods reset to default."
+    Add-Log "Magic packet methods reset to default. Click Apply settings to save."
+})
+
+# The other "Reset to default" buttons. Like every change on the Settings tab,
+# a reset only fills in the fields; it is saved with Apply settings.
+$ResetChecksButton.Add_Click({
+    foreach ($name in $script:CheckNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:CheckDefaults[$name] }
+    Add-Log "Device check reset to default. Click Apply settings to save."
+})
+
+$ResetInventoryButton.Add_Click({
+    $BatchBox.Text = "$($script:InventoryDefaults.DevicesPerBatch)"
+    $SettingsWindowsOnly.IsChecked = $script:InventoryDefaults.WindowsOnly
+    Add-Log "Inventory options reset to default. Click Apply settings to save."
+})
+
+$ResetAdapterButton.Add_Click({
+    # the first entry is always Automatic; the selection handler logs it and updates the pending state
+    if ($AdapterList.SelectedIndex -ne 0) { $AdapterList.SelectedIndex = 0 }
+})
+
+# Certificate options are not saved; they only apply to the next Generate certificate.
+$ResetCertificateButton.Add_Click({
+    $Key2048.IsChecked = $true
+    $Hash256.IsChecked = $true
+    $ValidityBox.Text = "2"
+    $ValidityYears.IsChecked = $true
+    $ExportableKeyBox.IsChecked = $false
 })
 
 function Invoke-WakeSelection {

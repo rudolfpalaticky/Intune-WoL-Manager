@@ -83,6 +83,22 @@ Enter the tenant ID, client ID and certificate thumbprint, then click **Apply se
 
 **Apply settings** stays visible at the bottom of the **Settings** tab, whatever the scroll position. While something on the tab differs from what was last applied, **Unsaved changes** is shown next to the button and a dot is shown on the **Settings** tab header. If the connection test fails, the indicator stays, because the connection values were not saved.
 
+### Settings tab layout and Reset to default
+
+Each group of settings is in its own framed box: **Microsoft Graph authentication**, **New certificate**, **Network adapter**, **Magic packet methods**, **SecureOn password**, **Device check** and **Inventory**.
+
+Every box except **Microsoft Graph authentication** and **SecureOn password** has a **Reset to default** button at its top right:
+
+| Box | Reset to default restores |
+|---|---|
+| New certificate | 2048-bit, SHA-256, 2 years, private key not exportable |
+| Network adapter | Automatic |
+| Magic packet methods | Subnet broadcast, UDP port 9 |
+| Device check | Ping only |
+| Inventory | 10 devices per Graph batch, Windows devices only |
+
+A reset only fills in the fields of its box. Like any other change, it is saved when you click **Apply settings**, and **Unsaved changes** is shown until then. The certificate options are not saved at all; they apply to the next **Generate certificate**.
+
 ## Usage
 
 All actions are on the toolbar above the device table.
@@ -125,7 +141,7 @@ A "Sent" entry in the log means the packets left your computer. It does not conf
 
 ### Search
 
-Type in the search box to filter on any column. A MAC address can be typed with dashes, with colons or without separators.
+Type in the search box to filter on any column. A MAC address can be typed with dashes, with colons or without separators. To clear the search, click the **✕** button at the right end of the box or press **Esc** while typing. The button is shown only while the box contains text.
 
 The search is asynchronous. It starts a quarter of a second after you stop typing and the matching runs in the background, so typing stays responsive with a large inventory. If you keep typing while a search is running, its result is discarded and the search runs again with the new text.
 
@@ -164,7 +180,7 @@ Wi-Fi is not used. Wi-Fi MAC and wireless IP addresses are not read from Intune,
 - Device connected by Ethernet and powered
 - Windows Fast Startup may prevent waking from shutdown
 - The sender must reach the target subnet. The subnet broadcast reaches only the subnet of the selected adapter. For a device in another VLAN, run the app on a computer in that VLAN or enable **Unicast to the wired IP**, which works only where the network forwards it.
-- Default port is UDP 9. **Reset methods to default** on the **Settings** tab restores the default methods.
+- Default port is UDP 9. **Reset to default** in the **Magic packet methods** box on the **Settings** tab restores the default methods.
 
 ## Network adapter and broadcast address
 
