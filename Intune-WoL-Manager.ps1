@@ -21,7 +21,7 @@
     https://github.com/rudolfpalaticky/Intune-WoL-Manager
 
     The Primary User relationship uses Microsoft Graph beta.
-    Wake-on-LAN broadcast is limited to the broadcast domain of the selected network adapter.
+    Wake-on-LAN broadcast is limited to the broadcast domain of the network adapter used.
 #>
 
 # ============================== CONFIGURATION ==============================
@@ -34,12 +34,8 @@ $script:Config = [ordered]@{
     ClientId                = "YOUR-APPLICATION-CLIENT-ID"
     CertificateThumbprint   = "YOUR-CERTIFICATE-THUMBPRINT"
 
-    # Not a setting: calculated from the selected network adapter before every wake.
+    # Not a setting: calculated from the best network adapter before every wake.
     BroadcastAddress        = ""
-
-    # Network adapter used for sending (its interface ID). Blank = automatic.
-    AdapterId               = ""
-    AdapterName             = ""
 
     WindowsOnly             = $true
     DevicesPerBatch         = 10       # 2 requests/device; Graph max is 20
@@ -134,13 +130,115 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
-    <Style x:Key="ResetButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Style x:Key="GroupTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#38BDF8"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="CollapsibleBox" TargetType="Expander">
+      <Setter Property="Foreground" Value="#F9FAFB"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Expander">
+            <StackPanel>
+              <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                            Cursor="Hand" ToolTip="Show or hide this section">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                      <TextBlock x:Name="Arrow" Text="&#x25B6;" Width="20" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}"
+                                 Style="{StaticResource BoxTitle}" Foreground="#F9FAFB"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Arrow" Property="Text" Value="&#x25BC;"/>
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="Arrow" Property="Foreground" Value="#FBBF24"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter x:Name="Body" Visibility="Collapsed"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsExpanded" Value="True">
+                <Setter TargetName="Body" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Settings tab buttons: filled = main action, outlined = secondary action, link = reset -->
+    <Style x:Key="ActionButton" TargetType="Button">
+      <Setter Property="Background" Value="#0369A1"/>
+      <Setter Property="BorderBrush" Value="#0369A1"/>
+      <Setter Property="Foreground" Value="#F9FAFB"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="MinWidth" Value="150"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="16,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Face" Property="BorderBrush" Value="#7DD3FC"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Face" Property="BorderBrush" Value="#FBBF24"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Face" Property="Opacity" Value="0.8"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Face" Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="#38BDF8"/>
+      <Setter Property="Foreground" Value="#7DD3FC"/>
+    </Style>
+    <Style x:Key="ResetButton" TargetType="Button">
       <Setter Property="Content" Value="Reset to default"/>
-      <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="Margin" Value="12,0,0,0"/>
+      <Setter Property="Foreground" Value="#38BDF8"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="FontWeight" Value="Normal"/>
-      <Setter Property="DockPanel.Dock" Value="Right"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <TextBlock x:Name="Link" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                       Background="Transparent" TextDecorations="Underline"/>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Link" Property="Foreground" Value="#BAE6FD"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Link" Property="Foreground" Value="#FBBF24"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Link" Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="TextBox">
       <Setter Property="Background" Value="#111827"/>
@@ -582,95 +680,95 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
           </Grid.RowDefinitions>
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="18" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Microsoft Graph settings" Style="{StaticResource GroupTitle}" Margin="0,0,0,10"/>
             <Border Style="{StaticResource SettingsBox}">
               <StackPanel>
-                <TextBlock Text="Microsoft Graph authentication" Style="{StaticResource BoxTitle}" Margin="0,0,0,8"/>
-                <TextBlock Text="Tenant ID" Foreground="#9CA3AF"/><TextBox x:Name="TenantBox" Margin="0,4,0,12"/>
-                <TextBlock Text="Application (client) ID" Foreground="#9CA3AF"/><TextBox x:Name="ClientBox" Margin="0,4,0,12"/>
-                <TextBlock Text="Certificate thumbprint" Foreground="#9CA3AF"/>
-                <TextBox x:Name="ThumbBox" Margin="0,4,0,8"/>
-                <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
-                           Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                <Expander x:Name="AuthExpander" Header="Authentication" Style="{StaticResource CollapsibleBox}">
+                  <StackPanel Margin="0,8,0,0">
+                    <TextBlock Text="Tenant ID" Foreground="#9CA3AF"/><TextBox x:Name="TenantBox" Margin="0,4,0,12"/>
+                    <TextBlock Text="Application (client) ID" Foreground="#9CA3AF"/><TextBox x:Name="ClientBox" Margin="0,4,0,12"/>
+                    <TextBlock Text="Certificate thumbprint" Foreground="#9CA3AF"/>
+                    <TextBox x:Name="ThumbBox" Margin="0,4,0,8"/>
+                    <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
+                               Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                    <!-- New certificate: options on the left, the button that uses them on the right -->
+                    <StackPanel Margin="0,14,0,0">
+                      <TextBlock Text="New certificate" Style="{StaticResource BoxTitle}" Margin="0,0,0,6"/>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" MinWidth="110"/>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="RSA key size" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                          <RadioButton x:Name="Key2048" GroupName="CertificateKey" Content="2048-bit (default)" IsChecked="True"/>
+                          <RadioButton x:Name="Key3072" GroupName="CertificateKey" Content="3072-bit"/>
+                          <RadioButton x:Name="Key4096" GroupName="CertificateKey" Content="4096-bit"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="Signature" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                          <RadioButton x:Name="Hash256" GroupName="CertificateHash" Content="SHA-256 (default)" IsChecked="True"/>
+                          <RadioButton x:Name="Hash384" GroupName="CertificateHash" Content="SHA-384"/>
+                          <RadioButton x:Name="Hash512" GroupName="CertificateHash" Content="SHA-512"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="2" Text="Validity" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="5,3,0,3">
+                          <TextBox x:Name="ValidityBox" Text="2" Width="60" Margin="0,0,10,0"/>
+                          <RadioButton x:Name="ValidityYears" GroupName="CertificateValidity" Content="years" IsChecked="True"/>
+                          <RadioButton x:Name="ValidityMonths" GroupName="CertificateValidity" Content="months"/>
+                          <RadioButton x:Name="ValidityDays" GroupName="CertificateValidity" Content="days"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="3" Text="Private key" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <CheckBox x:Name="ExportableKeyBox" Grid.Row="3" Grid.Column="1" Content="Exportable" Margin="5,5,0,5" VerticalAlignment="Center"/>
+                      </Grid>
+                      <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My), and its thumbprint is filled in above."
+                                 Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                        <Button x:Name="GenerateCertificateButton" Content="Generate certificate" Style="{StaticResource SecondaryButton}"
+                                Margin="0,0,10,0" ToolTip="Create the certificate with these options and fill in its thumbprint"/>
+                        <Button x:Name="AuthenticateButton" Content="Authenticate" Style="{StaticResource ActionButton}" IsEnabled="False"
+                                ToolTip="Test the changed tenant ID, client ID and certificate thumbprint, and save them if the connection works"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </StackPanel>
+                </Expander>
               </StackPanel>
             </Border>
-            <!-- New certificate: options on the left, the button that uses them on the right -->
+            <TextBlock Text="Inventory settings" Style="{StaticResource GroupTitle}" Margin="0,12,0,10"/>
             <Border Style="{StaticResource SettingsBox}">
               <StackPanel>
-                <TextBlock Text="New certificate" Style="{StaticResource BoxTitle}" Margin="0,0,0,6"/>
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" MinWidth="110"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                  </Grid.ColumnDefinitions>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-                  <TextBlock Grid.Row="0" Text="RSA key size" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-                  <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
-                    <RadioButton x:Name="Key2048" GroupName="CertificateKey" Content="2048-bit (default)" IsChecked="True"/>
-                    <RadioButton x:Name="Key3072" GroupName="CertificateKey" Content="3072-bit"/>
-                    <RadioButton x:Name="Key4096" GroupName="CertificateKey" Content="4096-bit"/>
-                  </StackPanel>
-                  <TextBlock Grid.Row="1" Text="Signature" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
-                    <RadioButton x:Name="Hash256" GroupName="CertificateHash" Content="SHA-256 (default)" IsChecked="True"/>
-                    <RadioButton x:Name="Hash384" GroupName="CertificateHash" Content="SHA-384"/>
-                    <RadioButton x:Name="Hash512" GroupName="CertificateHash" Content="SHA-512"/>
-                  </StackPanel>
-                  <TextBlock Grid.Row="2" Text="Validity" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-                  <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="5,3,0,3">
-                    <TextBox x:Name="ValidityBox" Text="2" Width="60" Margin="0,0,10,0"/>
-                    <RadioButton x:Name="ValidityYears" GroupName="CertificateValidity" Content="years" IsChecked="True"/>
-                    <RadioButton x:Name="ValidityMonths" GroupName="CertificateValidity" Content="months"/>
-                    <RadioButton x:Name="ValidityDays" GroupName="CertificateValidity" Content="days"/>
-                  </StackPanel>
-                  <TextBlock Grid.Row="3" Text="Private key" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-                  <CheckBox x:Name="ExportableKeyBox" Grid.Row="3" Grid.Column="1" Content="Exportable" Margin="5,5,0,5" VerticalAlignment="Center"/>
-                  <Button x:Name="GenerateCertificateButton" Grid.Column="2" Grid.RowSpan="4" Content="Generate certificate"
-                          Margin="16,0,0,0" VerticalAlignment="Center" Background="#065F46"
-                          ToolTip="Create the certificate with these options and fill in its thumbprint"/>
-                </Grid>
-                <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My), and its thumbprint is filled in above."
-                           Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,8,0,0"/>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SettingsBox}">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,6">
-                  <Button x:Name="ResetAdapterButton" Style="{StaticResource ResetButton}" ToolTip="Select Automatic"/>
-                  <TextBlock Text="Network adapter" Style="{StaticResource BoxTitle}"/>
+                <DockPanel Margin="0,0,0,8">
+                  <TextBlock x:Name="PendingInventoryText" DockPanel.Dock="Right" Foreground="#FBBF24" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="460"
+                             VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <TextBlock Text="Inventory" Style="{StaticResource BoxTitle}"/>
                 </DockPanel>
-            <ListBox x:Name="AdapterList" Margin="0,4,0,4" Background="#111827" BorderBrush="#475569" BorderThickness="1"
-                     SelectionMode="Single" HorizontalContentAlignment="Stretch"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <StackPanel>
-                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Detail}" Foreground="#9CA3AF" FontSize="12" TextWrapping="Wrap"/>
-                  </StackPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,8"
-                       Text="Packets are sent through the selected adapter. The subnet broadcast goes to the broadcast address of that adapter, calculated before every wake. Automatic lets Windows choose the route and uses the best adapter: one with a default gateway, physical before VPN or virtual, wired before Wi-Fi."/>
-            <Button x:Name="DetectButton" Content="Refresh adapters" HorizontalAlignment="Left" Margin="0"
-                    ToolTip="Reload the list of network adapters, for example after docking or connecting a VPN"/>
+            <TextBlock Text="Devices per Graph batch (1 to 10)" Foreground="#9CA3AF"/>
+            <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,4"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
+                       Text="How many devices are read from Microsoft Graph in one batch request during Refresh inventory. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429)."/>
+            <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
+                <DockPanel Margin="0,14,0,0">
+                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}" ToolTip="Restore 10 devices per batch and Windows devices only"/>
+                </DockPanel>
               </StackPanel>
             </Border>
+            <TextBlock Text="WoL settings" Style="{StaticResource GroupTitle}" Margin="0,12,0,10"/>
             <Border Style="{StaticResource SettingsBox}">
               <StackPanel>
                 <DockPanel>
-                  <Button x:Name="ResetMethodsButton" Style="{StaticResource ResetButton}"
-                          ToolTip="Restore subnet broadcast and UDP port 9"/>
+                  <TextBlock x:Name="PendingWoLText" DockPanel.Dock="Right" Foreground="#FBBF24" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="460"
+                             VerticalAlignment="Center" Visibility="Collapsed"/>
                   <TextBlock Text="Magic packet methods" Style="{StaticResource BoxTitle}"/>
                 </DockPanel>
             <TextBlock Text="Destinations" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (broadcast address of the selected adapter)"/>
+            <CheckBox x:Name="SendSubnetBroadcast" Content="Subnet broadcast (broadcast address of the network adapter)"/>
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
             <CheckBox x:Name="SendUnicastWired" Content="Unicast to the wired IP"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="26,0,0,4"
@@ -681,21 +779,22 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <CheckBox x:Name="SendPort0" Content="Port 0: reserved port, rarely needed and may be refused by the system"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="5,2,0,0"
                        Text="The network adapter looks for the magic pattern, not the port. The port matters mainly for firewalls and routers on the way, so change it only if yours expect another one."/>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SettingsBox}">
-              <StackPanel>
-                <TextBlock Text="SecureOn password" Style="{StaticResource BoxTitle}" Margin="0,0,0,8"/>
+            <TextBlock Text="SecureOn password" Foreground="#9CA3AF" Margin="0,10,0,2"/>
             <TextBlock Text="Optional; 8 or 12 hex digits" Foreground="#9CA3AF"/>
             <TextBox x:Name="SecureOnBox" Width="180" HorizontalAlignment="Left" Margin="0,4,0,4"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0"
                        Text="SecureOn is an optional Wake-on-LAN password that some network adapters support. If it is set on a device (BIOS/UEFI or adapter settings), that device wakes only when the packet carries the same value. Leave empty if your devices do not use it. Format: AA-BB-CC-DD-EE-FF or 8 hex digits. It is stored and sent unencrypted."/>
+                <DockPanel Margin="0,14,0,0">
+                  <Button x:Name="ResetMethodsButton" Style="{StaticResource ResetButton}" ToolTip="Restore subnet broadcast, UDP port 9 and an empty SecureOn password"/>
+                </DockPanel>
               </StackPanel>
             </Border>
-            <Border Style="{StaticResource SettingsBox}">
+            <TextBlock Text="Device tab" Style="{StaticResource GroupTitle}" Margin="0,12,0,10"/>
+            <Border Style="{StaticResource SettingsBox}" Margin="0">
               <StackPanel>
                 <DockPanel Margin="0,0,0,6">
-                  <Button x:Name="ResetChecksButton" Style="{StaticResource ResetButton}" ToolTip="Enable ping only"/>
+                  <TextBlock x:Name="PendingCheckText" DockPanel.Dock="Right" Foreground="#FBBF24" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="460"
+                             VerticalAlignment="Center" Visibility="Collapsed"/>
                   <TextBlock Text="Device check" Style="{StaticResource BoxTitle}"/>
                 </DockPanel>
             <TextBlock Text="Tests run by the Check button on the Devices tab" Foreground="#9CA3AF" Margin="0,0,0,2"/>
@@ -704,34 +803,13 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <CheckBox x:Name="CheckRDP" Content="RDP (TCP port 3389)"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,4,0,0"
                        Text="Only the enabled tests are run, and only they have a column on the Devices tab. With no test enabled, the Check button is hidden."/>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SettingsBox}" Margin="0">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,8">
-                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}"
-                          ToolTip="Restore 10 devices per batch and Windows devices only"/>
-                  <TextBlock Text="Inventory" Style="{StaticResource BoxTitle}"/>
+                <DockPanel Margin="0,14,0,0">
+                  <Button x:Name="ResetChecksButton" Style="{StaticResource ResetButton}" ToolTip="Enable ping only"/>
                 </DockPanel>
-            <TextBlock Text="Devices per Graph batch (1 to 10)" Foreground="#9CA3AF"/>
-            <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,4"/>
-            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
-                       Text="How many devices are read from Microsoft Graph in one batch request during Refresh inventory. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429)."/>
-            <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
               </StackPanel>
             </Border>
           </StackPanel>
         </ScrollViewer>
-          <!-- Always visible, whatever the scroll position -->
-          <Border Grid.Row="1" Background="#0F172A" BorderBrush="#374151" BorderThickness="0,1,0,0" Padding="18,8">
-            <StackPanel Orientation="Horizontal">
-              <Button x:Name="SaveSettingsButton" Content="Apply settings" Margin="0" Background="#075985"/>
-              <Button x:Name="TestConnectionButton" Content="Test connection" Margin="8,0,0,0"
-                      ToolTip="Test the connection with the tenant ID, client ID and thumbprint entered above, without saving them"/>
-              <TextBlock x:Name="PendingText" Text="● Unsaved changes. Click Apply settings to save them." Foreground="#FBBF24"
-                         VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed"/>
-            </StackPanel>
-          </Border>
         </Grid>
       </TabItem>
     </TabControl>
@@ -743,6 +821,9 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                  VerticalAlignment="Center" Margin="0,0,20,0"/>
       <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Fill="#FBBF24" Margin="0,0,8,0" VerticalAlignment="Center"/>
       <TextBlock x:Name="ConnectionText" Text="Not connected" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+      <Button x:Name="TestConnectionButton" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" AutomationProperties.Name="Test connection" Style="{StaticResource SecondaryButton}"
+              Width="28" Height="28" MinWidth="0" Padding="0" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"
+              ToolTip="Test connection (uses the values on the Settings tab, without saving them)"/>
     </StackPanel>
 
     <!-- Status footer -->
@@ -768,14 +849,14 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 # ============================== CONTROL REFERENCES ==============================
 
 $controlNames = @(
-    "ConnectionDot","ConnectionText","TestConnectionButton","CheckPing","CheckWinRM","CheckRDP",
+    "ConnectionDot","ConnectionText","TestConnectionButton","AuthenticateButton","CheckPing","CheckWinRM","CheckRDP",
     "SearchBox","ClearSearchButton","RefreshButton","DeviceCountText",
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","CheckButton","LogRow",
-    "AdapterList","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
+    "SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
-    "SettingsTab","SettingsWindowsOnly","SaveSettingsButton","PendingText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
-    "StatusText","BusyProgress","CancelButton","DetectButton","FooterText",
-    "ResetAdapterButton","ResetChecksButton","ResetInventoryButton"
+    "SettingsTab","AuthExpander","SettingsWindowsOnly","PendingInventoryText","PendingWoLText","PendingCheckText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox",
+    "StatusText","BusyProgress","CancelButton","FooterText",
+    "ResetChecksButton","ResetInventoryButton"
 )
 
 foreach ($name in $controlNames) {
@@ -821,7 +902,6 @@ function Get-LocalAdapters {
             for ($i = 0; $i -lt 4; $i++) { $broadcast[$i] = [byte]($ip[$i] -bor (255 -bxor $mask[$i])) }
 
             [PSCustomObject]@{
-                Id         = "$($nic.Id)"
                 Broadcast  = [System.Net.IPAddress]::new($broadcast).ToString()
                 Address    = "$($unicast.Address)"
                 Mask       = "$($unicast.IPv4Mask)"
@@ -829,7 +909,6 @@ function Get-LocalAdapters {
                 HasGateway = $gateway.Count -gt 0
                 IsVirtual  = "$($nic.Name) $($nic.Description)" -match $virtual
                 IsWired    = "$($nic.NetworkInterfaceType)" -like "*Ethernet*"
-                IsWireless = "$($nic.NetworkInterfaceType)" -like "Wireless*"
             }
         }
     }
@@ -842,66 +921,9 @@ function Get-LocalAdapters {
 function Get-LocalBroadcastInfo {
     $best = @(Get-LocalAdapters) | Where-Object { $_.HasGateway } | Select-Object -First 1
     if (-not $best) {
-        throw "No active IPv4 adapter with a default gateway was found. Select a connected network adapter on the Settings tab."
+        throw "No active IPv4 adapter with a default gateway was found. Connect to a network and try again."
     }
     return $best
-}
-
-# Fills the adapter selector on the Settings tab. An adapter that was selected but is
-# no longer connected (a dock, for example) stays in the list, so the choice is not lost.
-$script:AdapterNames = @{}
-$script:AdapterListLoading = $false
-
-function Update-AdapterList {
-    param([string]$SelectId)
-
-    $script:AdapterListLoading = $true
-    try {
-        $items = [System.Collections.Generic.List[object]]::new()
-        $items.Add([PSCustomObject]@{
-            Id = ""; Label = "Automatic"; Info = $null
-            Detail = "Windows chooses the route. The broadcast address comes from the best adapter."
-        })
-
-        $adapters = @()
-        try { $adapters = @(Get-LocalAdapters) } catch {}
-        foreach ($adapter in $adapters) {
-            $kind = if ($adapter.IsWired) { "wired" } elseif ($adapter.IsWireless) { "Wi-Fi" } else { "other" }
-            if ($adapter.IsVirtual) { $kind += ", VPN or virtual" }
-            $detail = "$($adapter.Address) / $($adapter.Mask) · broadcast $($adapter.Broadcast)"
-            if (-not $adapter.HasGateway) { $detail += " · no default gateway" }
-            $script:AdapterNames[$adapter.Id] = $adapter.Adapter
-            $items.Add([PSCustomObject]@{ Id = $adapter.Id; Label = "$($adapter.Adapter) ($kind)"; Detail = $detail; Info = $adapter })
-        }
-
-        $pick = $items[0]
-        if ($SelectId) {
-            $pick = $null
-            foreach ($item in $items) { if ($item.Id -eq $SelectId) { $pick = $item; break } }
-            if (-not $pick) {
-                $name = if ($script:AdapterNames[$SelectId]) { $script:AdapterNames[$SelectId] }
-                    elseif ($script:Config.AdapterName) { $script:Config.AdapterName } else { "Saved adapter" }
-                $script:AdapterNames[$SelectId] = $name
-                $pick = [PSCustomObject]@{
-                    Id = $SelectId; Label = "$name (not connected)"; Info = $null
-                    Detail = "Packets use the automatic route until this adapter is connected again."
-                }
-                $items.Add($pick)
-            }
-        }
-        $AdapterList.ItemsSource = $items
-        $AdapterList.SelectedItem = $pick
-    }
-    finally {
-        $script:AdapterListLoading = $false
-    }
-}
-
-# The adapter selected on the Settings tab, or the automatic choice if none is selected or it is not connected.
-function Get-ActiveAdapterInfo {
-    $item = $AdapterList.SelectedItem
-    if ($item -and $item.Info) { return $item.Info }
-    return Get-LocalBroadcastInfo
 }
 
 # ============================== PERSISTENT SETTINGS ==============================
@@ -947,10 +969,6 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             }
         }
         # missing or invalid options keep their defaults
-        if ($saved.AdapterId) {
-            $script:Config.AdapterId = [string]$saved.AdapterId
-            $script:Config.AdapterName = [string]$saved.AdapterName
-        }
         if ($saved.DevicesPerBatch -as [int]) {
             $script:Config.DevicesPerBatch = [Math]::Min(10, [Math]::Max(1, [int]$saved.DevicesPerBatch))
         }
@@ -974,20 +992,8 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
     }
 }
 
-# Writes the verified connection values plus the options currently on the Settings tab.
-function Save-Settings {
-    $data = [ordered]@{}
-    foreach ($key in $script:SavedConnection.Keys) { $data[$key] = $script:SavedConnection[$key] }
-
-    $data.AdapterId = "$($AdapterList.SelectedItem.Id)"
-    $data.AdapterName = if ($data.AdapterId) { "$($script:AdapterNames[$data.AdapterId])" } else { "" }
-    $batch = $BatchBox.Text.Trim() -as [int]
-    $data.DevicesPerBatch = if ($batch) { [Math]::Min(10, [Math]::Max(1, $batch)) } else { $script:Config.DevicesPerBatch }
-    $data.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
-    foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { $data[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
-    $secureOn = $SecureOnBox.Text.Trim()
-    $data.SecureOn = if (Test-SecureOn $secureOn) { $secureOn } else { $script:Config.SecureOn }
-    $data.LogHeight = [int][Math]::Round($LogRow.Height.Value)
+function Write-SettingsFile {
+    param([Parameter(Mandatory)]$data)
 
     New-Item -ItemType Directory -Path (Split-Path $script:SettingsPath -Parent) -Force | Out-Null
     $temp = "$($script:SettingsPath).tmp"
@@ -995,18 +1001,43 @@ function Save-Settings {
     Move-Item -LiteralPath $temp -Destination $script:SettingsPath -Force
 }
 
+# Writes the given values into the settings file and keeps everything else that was saved.
+function Update-SettingsFile {
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Values)
+
+    $data = [ordered]@{}
+    if (Test-Path -LiteralPath $script:SettingsPath) {
+        try {
+            $saved = Get-Content -LiteralPath $script:SettingsPath -Raw | ConvertFrom-Json
+            foreach ($property in $saved.PSObject.Properties) { $data[$property.Name] = $property.Value }
+        }
+        catch {}    # an unreadable file is replaced
+    }
+    # names used by earlier versions
+    if ($data["SendUnicast"] -eq $true) { $data["SendUnicastWired"] = $true }
+    foreach ($key in "SendUnicast","AdapterId","AdapterName") { $data.Remove($key) }
+    foreach ($key in $Values.Keys) { $data[$key] = $Values[$key] }
+    Write-SettingsFile $data
+}
+
 function Save-ConnectionSettings {
     param([Parameter(Mandatory)]$Settings)
 
     foreach ($key in "TenantId","ClientId","CertificateThumbprint") { $script:SavedConnection[$key] = $Settings[$key] }
-    Save-Settings
+    Update-SettingsFile $script:SavedConnection
 }
 
-# Unsaved-changes indicator. The options and the connection values are tracked separately,
-# because the connection values are only saved after a successful connection test.
-function Get-OptionState {
-    $values = @("$($AdapterList.SelectedItem.Id)", $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
-    foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { $values += [bool](Get-Variable $name -ValueOnly).IsChecked }
+# Each category is saved as soon as it changes. Only the connection values wait for Authenticate.
+$script:Categories = "Inventory","WoL","Check"
+
+function Get-CategoryState {
+    param([string]$Category)
+
+    $values = switch ($Category) {
+        "Inventory" { $BatchBox.Text.Trim(); [bool]$SettingsWindowsOnly.IsChecked }
+        "WoL"       { $SecureOnBox.Text.Trim(); foreach ($name in $script:MethodNames) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
+        "Check"     { foreach ($name in $script:CheckNames) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
+    }
     return $values -join "|"
 }
 
@@ -1015,8 +1046,8 @@ function Get-ConnectionState {
 }
 
 function Update-PendingState {
-    $pending = ((Get-OptionState) -ne $script:AppliedOptions) -or ((Get-ConnectionState) -ne $script:AppliedConnection)
-    $PendingText.Visibility = if ($pending) { "Visible" } else { "Collapsed" }
+    $pending = (Get-ConnectionState) -ne $script:AppliedConnection
+    $AuthenticateButton.IsEnabled = $pending -and -not $script:Worker
     $SettingsTab.Header = if ($pending) { "Settings ●" } else { "Settings" }
 }
 
@@ -1048,11 +1079,10 @@ function Set-ConnectionStatus {
 }
 
 # Populate settings. The broadcast address is not a setting: it is calculated from the
-# selected network adapter before every wake. Here it is only detected for the log.
+# best network adapter before every wake. Here it is only detected for the log.
 $script:DetectionMessage = $null
-Update-AdapterList -SelectId $Config.AdapterId
 try {
-    $detected = Get-ActiveAdapterInfo
+    $detected = Get-LocalBroadcastInfo
     $script:DetectionMessage = "Detected $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'; broadcast $($detected.Broadcast)."
 }
 catch {
@@ -1062,6 +1092,10 @@ catch {
 $TenantBox.Text = $Config.TenantId
 $ClientBox.Text = $Config.ClientId
 $ThumbBox.Text = $Config.CertificateThumbprint
+# Authentication starts open only while a connection value is blank or still the placeholder.
+$notConfigured = @($Config.TenantId, $Config.ClientId, $Config.CertificateThumbprint |
+    Where-Object { -not $_ -or $_ -like "YOUR-*" }).Count -gt 0
+$AuthExpander.IsExpanded = $notConfigured
 $BatchBox.Text = [string]$Config.DevicesPerBatch
 $SecureOnBox.Text = [string]$Config.SecureOn
 foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
@@ -1070,7 +1104,8 @@ Update-CheckColumns
 $LogRow.Height = [System.Windows.GridLength]::new($script:LogHeight)
 
 # what the Settings tab showed when it was last applied (or loaded)
-$script:AppliedOptions = Get-OptionState
+$script:AppliedState = @{}
+foreach ($category in $script:Categories) { $script:AppliedState[$category] = Get-CategoryState $category }
 $script:AppliedConnection = Get-ConnectionState
 
 $DeviceGrid.ItemsSource = $script:Inventory
@@ -1089,8 +1124,9 @@ function Set-Busy {
     $RefreshButton.IsEnabled = -not $Busy
     $WakeSelectedButton.IsEnabled = -not $Busy
     $CheckButton.IsEnabled = -not $Busy
-    $SaveSettingsButton.IsEnabled = -not $Busy
+    foreach ($control in $ResetInventoryButton, $ResetMethodsButton, $ResetChecksButton, $CheckPing, $CheckWinRM, $CheckRDP) { $control.IsEnabled = -not $Busy }
     $TestConnectionButton.IsEnabled = -not $Busy
+    if ($Busy) { $AuthenticateButton.IsEnabled = $false } else { Update-PendingState }
     $BusyProgress.Visibility = if ($Busy) { "Visible" } else { "Collapsed" }
     $BusyProgress.IsIndeterminate = $Busy
     # one Cancel button for every operation
@@ -1514,10 +1550,10 @@ $script:WorkerTimer.Add_Tick({
                 if ($script:TestMode -eq "Manual") {
                     $text = "Connection successful."
                     if ($test.Warning) { $text += "`n`n$($test.Warning)" }
-                    if ((Get-ConnectionState) -ne $script:AppliedConnection) { $text += "`n`nThe connection values are not saved yet. Click Apply settings to save them." }
+                    if ((Get-ConnectionState) -ne $script:AppliedConnection) { $text += "`n`nThe connection values are not saved yet. Click Authenticate to save them." }
                     [System.Windows.MessageBox]::Show($text,"Connection test") | Out-Null
                 }
-                elseif ($script:TestMode -eq "Apply") {
+                elseif ($script:TestMode -eq "Authenticate") {
                     try {
                         # only verified values are used for the inventory
                         foreach ($key in "TenantId","ClientId","CertificateThumbprint") { $script:Config[$key] = $test.Settings[$key] }
@@ -1527,11 +1563,11 @@ $script:WorkerTimer.Add_Tick({
                         Add-Log "Connection settings saved to $($script:SettingsPath)"
                         $text = "Connection successful. Settings saved."
                         if ($test.Warning) { $text += "`n`n$($test.Warning)" }
-                        [System.Windows.MessageBox]::Show($text,"Settings") | Out-Null
+                        [System.Windows.MessageBox]::Show($text,"Authentication") | Out-Null
                     }
                     catch {
                         Add-Log "Saving settings failed: $($_.Exception.Message)" "ERROR"
-                        [System.Windows.MessageBox]::Show("Connection successful, but saving failed:`n$($_.Exception.Message)","Settings") | Out-Null
+                        [System.Windows.MessageBox]::Show("Connection successful, but saving failed:`n$($_.Exception.Message)","Authentication") | Out-Null
                     }
                 }
             }
@@ -1539,8 +1575,8 @@ $script:WorkerTimer.Add_Tick({
                 $reason = if ($test) { $test.Message } else { "The connection test returned no result." }
                 Set-ConnectionStatus "Connection failed" "#F87171"
                 Add-Log "Connection test failed: $reason" "ERROR"
-                if ($script:TestMode -eq "Apply") {
-                    [System.Windows.MessageBox]::Show("Connection failed. Connection settings were not saved.`n`n$reason","Settings") | Out-Null
+                if ($script:TestMode -eq "Authenticate") {
+                    [System.Windows.MessageBox]::Show("Connection failed. Connection settings were not saved.`n`n$reason","Authentication") | Out-Null
                 }
                 elseif ($script:TestMode -eq "Manual") {
                     [System.Windows.MessageBox]::Show("Connection failed.`n`n$reason","Connection test") | Out-Null
@@ -1821,19 +1857,8 @@ $script:WakeWorkerCode = {
                 }
             })
 
-            # bind to the selected adapter; without one, Windows chooses the route
-            $note = ""
-            if ($cfg.SourceAddress) {
-                try {
-                    $udp = [System.Net.Sockets.UdpClient]::new(
-                        [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Parse($cfg.SourceAddress), 0))
-                }
-                catch {
-                    $udp = $null
-                    $note = "(adapter address $($cfg.SourceAddress) could not be used; sent by the automatic route)"
-                }
-            }
-            if (-not $udp) { $udp = [System.Net.Sockets.UdpClient]::new() }
+            # Windows chooses the route
+            $udp = [System.Net.Sockets.UdpClient]::new()
             $udp.EnableBroadcast = $true
             # each packet variant is sent once
             foreach ($packet in $packets) {
@@ -1858,7 +1883,6 @@ $script:WakeWorkerCode = {
                 elseif ($sent -eq 0) { "Failed: nothing sent" }
                 else { "Sent $sent packets to $($macList[0])" }
             if ($rejected -gt 0) { $errorMessage = "($rejected refused by the system: $errorMessage)" }
-            if ($note) { $errorMessage = "$note $errorMessage".Trim() }
         }
         catch {
             $packetStatus = "Failed"
@@ -2071,7 +2095,7 @@ $RefreshButton.Add_Click({
     # the inventory uses the applied connection values, not what is being typed on the Settings tab
     foreach ($key in "TenantId","ClientId","CertificateThumbprint") {
         if (-not $script:Config[$key] -or $script:Config[$key] -match '^YOUR-') {
-            [System.Windows.MessageBox]::Show("Enter the Tenant ID, Client ID and certificate thumbprint on the Settings tab and click Apply settings first.","Configuration required") | Out-Null
+            [System.Windows.MessageBox]::Show("Enter the Tenant ID, Client ID and certificate thumbprint on the Settings tab and click Authenticate first.","Configuration required") | Out-Null
             return
         }
     }
@@ -2122,7 +2146,7 @@ $GenerateCertificateButton.Add_Click({
             -FriendlyName "Intune WoL Manager - Microsoft Graph app authentication"
 
         [System.IO.File]::WriteAllBytes($dialog.FileName, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
-        # the new thumbprint is used after Apply settings, once the certificate is uploaded
+        # the new thumbprint is used after Authenticate, once the certificate is uploaded
         $ThumbBox.Text = $certificate.Thumbprint
         Add-Log "Created RSA $keyLength / $hash certificate ($keyText private key, valid until $validUntil) $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
 
@@ -2140,11 +2164,11 @@ $GenerateCertificateButton.Add_Click({
 })
 
 # Tests the connection with the values in the Settings fields.
-#   Apply  - started by Apply settings: the connection values are saved if the test succeeds
+#   Authenticate - started by Authenticate: the connection values are saved if the test succeeds
 #   Manual - started by Test connection: the result is shown, nothing is saved
 #   Silent - startup: result in the header and the log only
 function Start-ConnectionTest {
-    param([ValidateSet("Apply","Manual","Silent")][string]$Mode)
+    param([ValidateSet("Authenticate","Manual","Silent")][string]$Mode)
 
     if ($script:Worker) {
         Add-Log "Another operation is already running." "WARN"
@@ -2175,43 +2199,58 @@ function Start-ConnectionTest {
     Start-Worker -Kind "ConnectionTest" -Code $script:ConnectionTestCode -Arguments @($cfg)
 }
 
-# Apply settings saves the options. The connection is tested only when the tenant ID, client ID,
-# certificate thumbprint differ from what was last applied. Other settings never start a test.
-$SaveSettingsButton.Add_Click({
+# Saves one category as soon as it changes. An invalid value is not saved; the reason is shown in the box.
+function Save-Category {
+    param([ValidateSet("Inventory","WoL","Check")][string]$Category)
+
+    $note = Get-Variable "Pending${Category}Text" -ValueOnly
+    if ((Get-CategoryState $Category) -eq $script:AppliedState[$Category]) {
+        $note.Visibility = "Collapsed"
+        return
+    }
     try {
-        if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
-        if (-not ($BatchBox.Text.Trim() -as [int])) { throw "Devices per Graph batch must be a number from 1 to 10." }
-
-        $connectionChanged = (Get-ConnectionState) -ne $script:AppliedConnection
-
-        Read-MethodOptions
-        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
-        $script:Config.SecureOn = $SecureOnBox.Text.Trim()
-        $script:Config.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text.Trim()))
-        # show the value that is actually used, for example 10 when 15 was typed
-        $BatchBox.Text = [string]$script:Config.DevicesPerBatch
-        $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
-        foreach ($name in $script:CheckNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
-        Save-Settings
-        $script:AppliedOptions = Get-OptionState
-        Update-CheckColumns
-        Update-PendingState
-        Add-Log "Settings applied. Network, check and inventory options saved."
-
-        if (-not $connectionChanged) {
-            Add-Log "Microsoft Graph authentication settings are unchanged, so the connection was not tested."
-            return
+        $values = [ordered]@{}
+        switch ($Category) {
+            "Inventory" {
+                if (-not ($BatchBox.Text.Trim() -as [int])) { throw "Devices per Graph batch must be a number from 1 to 10." }
+                $values.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text.Trim()))
+                # show the value that is actually used, for example 10 when 15 was typed
+                $BatchBox.Text = [string]$values.DevicesPerBatch
+                $values.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
+            }
+            "WoL" {
+                if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
+                Read-MethodOptions
+                foreach ($name in $script:MethodNames) { $values[$name] = $script:Config[$name] }
+                $values.SecureOn = $SecureOnBox.Text.Trim()
+            }
+            "Check" {
+                foreach ($name in $script:CheckNames) { $values[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
+            }
         }
+        foreach ($key in $values.Keys) { $script:Config[$key] = $values[$key] }
+        Update-SettingsFile $values
+        $script:AppliedState[$Category] = Get-CategoryState $Category
+        if ($Category -eq "Check") { Update-CheckColumns }
+        $note.Visibility = "Collapsed"
+        $label = @{ Inventory = "Inventory"; WoL = "WoL"; Check = "Device check" }[$Category]
+        Add-Log "$label settings saved."
+    }
+    catch {
+        $note.Text = "● Not saved: $($_.Exception.Message)"
+        $note.Visibility = "Visible"
+    }
+}
 
+$AuthenticateButton.Add_Click({
+    try {
         # show the thumbprint the way it is saved (no spaces, upper case), so it compares equal afterwards
         $thumb = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
         if ($thumb.Length -eq 40) { $ThumbBox.Text = $thumb }
         # the new values are taken over only when the test succeeds
-        Start-ConnectionTest -Mode Apply
+        Start-ConnectionTest -Mode Authenticate
     }
-    catch {
-        [System.Windows.MessageBox]::Show($_.Exception.Message,"Invalid settings") | Out-Null
-    }
+    catch { [System.Windows.MessageBox]::Show($_.Exception.Message,"Authentication") | Out-Null }
 })
 
 $TestConnectionButton.Add_Click({
@@ -2232,25 +2271,24 @@ function Read-MethodOptions {
 
 $ResetMethodsButton.Add_Click({
     foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:MethodDefaults[$name] }
-    Add-Log "Magic packet methods reset to default. Click Apply settings to save."
+    $SecureOnBox.Text = ""
+    Add-Log "Magic packet methods and SecureOn password reset to default."
+    Save-Category -Category WoL
 })
 
 # The other "Reset to default" buttons, only on sections whose settings are saved.
-# Like every change on the Settings tab, a reset only fills in the fields; it is saved with Apply settings.
+# A reset is applied and saved at once.
 $ResetChecksButton.Add_Click({
     foreach ($name in $script:CheckNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:CheckDefaults[$name] }
-    Add-Log "Device check reset to default. Click Apply settings to save."
+    Add-Log "Device check reset to default."
+    Save-Category -Category Check
 })
 
 $ResetInventoryButton.Add_Click({
     $BatchBox.Text = "$($script:InventoryDefaults.DevicesPerBatch)"
     $SettingsWindowsOnly.IsChecked = $script:InventoryDefaults.WindowsOnly
-    Add-Log "Inventory options reset to default. Click Apply settings to save."
-})
-
-$ResetAdapterButton.Add_Click({
-    # the first entry is always Automatic; the selection handler logs it and updates the pending state
-    if ($AdapterList.SelectedIndex -ne 0) { $AdapterList.SelectedIndex = 0 }
+    Add-Log "Inventory options reset to default."
+    Save-Category -Category Inventory
 })
 
 function Invoke-WakeSelection {
@@ -2264,13 +2302,11 @@ function Invoke-WakeSelection {
     try {
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
         Read-MethodOptions
-        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
-        # the broadcast address always comes from the selected adapter, as it is right now
+        # the broadcast address always comes from the best adapter, as it is right now
         $script:Config.BroadcastAddress = ""
         if ($script:Config.SendSubnetBroadcast) {
-            Update-AdapterList -SelectId "$($AdapterList.SelectedItem.Id)"
-            $script:Config.BroadcastAddress = (Get-ActiveAdapterInfo).Broadcast
+            $script:Config.BroadcastAddress = (Get-LocalBroadcastInfo).Broadcast
         }
     }
     catch {
@@ -2294,61 +2330,11 @@ function Invoke-WakeSelection {
         return
     }
     if ($cfg.SendSubnetBroadcast) { Add-Log "Subnet broadcast address: $($cfg.BroadcastAddress)." }
-    # Send through the selected adapter, using the address it has right now.
-    $cfg.SourceAddress = ""
-    if ($script:Config.AdapterId) {
-        $live = $null
-        try { $live = @(Get-LocalAdapters) | Where-Object { $_.Id -eq $script:Config.AdapterId } | Select-Object -First 1 } catch {}
-        if ($live) {
-            $cfg.SourceAddress = $live.Address
-            Add-Log "Sending through adapter '$($live.Adapter)' ($($live.Address))."
-        }
-        else {
-            Add-Log "The selected adapter is not connected. Windows chooses the route." "WARN"
-        }
-    }
     $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
     $script:WakeTotal = @($Devices).Count
     Start-Worker -Kind "Wake" -Code $script:WakeWorkerCode -Arguments @($cfg,@($Devices),$script:CancelState)
     $CancelButton.IsEnabled = $true
 }
-
-# Reloads the adapter list, for example after docking or connecting a VPN.
-$DetectButton.Add_Click({
-    Update-AdapterList -SelectId "$($AdapterList.SelectedItem.Id)"
-    $selected = $AdapterList.SelectedItem
-    if ($selected.Id -and -not $selected.Info) {
-        Add-Log "The selected adapter is not connected. Windows chooses the route until it is connected again." "WARN"
-    }
-    else { Add-Log "Network adapters reloaded." }
-    Update-PendingState
-})
-
-# The selection takes effect with Apply settings or the next wake.
-$AdapterList.Add_SelectionChanged({
-    if ($script:AdapterListLoading) { return }
-    $selected = $AdapterList.SelectedItem
-    if (-not $selected) { return }
-    try {
-        if ($selected.Info -or -not $selected.Id) {
-            $detected = Get-ActiveAdapterInfo
-            Add-Log "Adapter '$($selected.Label)': broadcast $($detected.Broadcast) from $($detected.Address) / $($detected.Mask) on '$($detected.Adapter)'."
-        }
-    }
-    catch {
-        Add-Log $_.Exception.Message "WARN"
-    }
-    Update-PendingState
-})
-
-# The list never scrolls itself, so pass the mouse wheel on to the Settings page.
-$AdapterList.Add_PreviewMouseWheel({
-    param($source, $e)
-    $e.Handled = $true
-    $wheel = [System.Windows.Input.MouseWheelEventArgs]::new($e.MouseDevice, $e.Timestamp, $e.Delta)
-    $wheel.RoutedEvent = [System.Windows.UIElement]::MouseWheelEvent
-    $AdapterList.Parent.RaiseEvent($wheel)
-})
 
 # One Cancel button for every operation. Wake stops at the next device and a check after the current group of devices;
 # an inventory refresh or connection test is stopped where it is.
@@ -2398,14 +2384,17 @@ $DeviceGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
     Update-SelectAllBox
 })
 
-# Show "unsaved changes" as soon as anything on the Settings tab differs from what was applied.
-foreach ($box in $TenantBox, $ClientBox, $ThumbBox, $SecureOnBox, $BatchBox) {
+# Connection values only mark the tab until Authenticate. Everything else is saved as it changes.
+foreach ($box in $TenantBox, $ClientBox, $ThumbBox) {
     $box.Add_TextChanged({ Update-PendingState })
 }
-foreach ($check in @($SettingsWindowsOnly) + @(@($script:MethodNames) + @($script:CheckNames) | ForEach-Object { Get-Variable $_ -ValueOnly })) {
-    $check.Add_Checked({ Update-PendingState })
-    $check.Add_Unchecked({ Update-PendingState })
-}
+$BatchBox.Add_LostFocus({ Save-Category -Category Inventory })
+$BatchBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-Category -Category Inventory } })
+$SecureOnBox.Add_LostFocus({ Save-Category -Category WoL })
+$SecureOnBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-Category -Category WoL } })
+$SettingsWindowsOnly.Add_Click({ Save-Category -Category Inventory })
+foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).Add_Click({ Save-Category -Category WoL }) }
+foreach ($name in $script:CheckNames) { (Get-Variable $name -ValueOnly).Add_Click({ Save-Category -Category Check }) }
 
 $WakeSelectedButton.Add_Click({ Invoke-WakeSelection -Devices @(Get-SelectedDevices) })
 
@@ -2464,7 +2453,7 @@ Add-Log "Intune WoL Manager $($script:AppVersion) started."
 if ($script:SettingsLoadMessage) { Add-Log $script:SettingsLoadMessage }
 
 # No thumbprint yet: fill in the newest valid certificate this app generated earlier, if there is one.
-# It is only filled in; Apply settings tests and saves it.
+# It is only filled in; Authenticate tests and saves it.
 if (-not $ThumbBox.Text.Trim() -or $ThumbBox.Text -match '^YOUR-') {
     try {
         $found = Get-ChildItem Cert:\CurrentUser\My |
@@ -2472,7 +2461,7 @@ if (-not $ThumbBox.Text.Trim() -or $ThumbBox.Text -match '^YOUR-') {
             Sort-Object NotBefore -Descending | Select-Object -First 1
         if ($found) {
             $ThumbBox.Text = $found.Thumbprint
-            Add-Log "Certificate thumbprint filled in from the certificate store ($($found.Thumbprint), valid until $($found.NotAfter.ToString('yyyy-MM-dd'))). Click Apply settings to use it."
+            Add-Log "Certificate thumbprint filled in from the certificate store ($($found.Thumbprint), valid until $($found.NotAfter.ToString('yyyy-MM-dd'))). Click Authenticate to use it."
         }
     }
     catch {}
@@ -2486,7 +2475,9 @@ Add-Log "Graph application permissions required: DeviceManagementManagedDevices.
 $Window.Add_Closing({
     # do not overwrite a settings file that could not be read
     if ($script:SettingsLoadFailed) { return }
-    try { Save-Settings } catch { Write-Warning "Could not save settings: $($_.Exception.Message)" }
+    Save-Category -Category Inventory
+    Save-Category -Category WoL
+    try { Update-SettingsFile @{ LogHeight = [int][Math]::Round($LogRow.Height.Value) } } catch { Write-Warning "Could not save settings: $($_.Exception.Message)" }
 })
 
 $Window.Add_Closed({

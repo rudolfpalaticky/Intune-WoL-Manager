@@ -14,7 +14,6 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Search, sort and copy of the device table
 - Wake selected devices with a built-in magic packet, with selectable destinations and ports
 - **Check** button that tests ping, WinRM and RDP for the selected devices
-- Network adapter selector for computers with several adapters
 - Settings and last inventory saved between restarts
 
 ## Requirements
@@ -54,7 +53,7 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 ### 3. Create the certificate
 
-1. On the **Settings** tab, choose the options in the **New certificate** box and click **Generate certificate**. The certificate is added to the My certificate store of the current user (`CurrentUser\My`), the public `.cer` file is saved and the thumbprint is filled in.
+1. On the **Settings** tab, open **Authentication**, choose the options under **New certificate** and click **Generate certificate**. The certificate is added to the My certificate store of the current user (`CurrentUser\My`), the public `.cer` file is saved and the thumbprint is filled in.
 
    | Option | Default | Other choices |
    |---|---|---|
@@ -69,7 +68,9 @@ A tenant can limit the certificate validity with the application policy **Restri
 
 ### 4. Connect
 
-Enter the tenant ID, client ID and certificate thumbprint on the **Settings** tab, then click **Apply settings**.
+Enter the tenant ID, client ID and certificate thumbprint under **Microsoft Graph settings** on the **Settings** tab, then click **Authenticate**, which tests these values and saves them if the connection works. The button is active only when they have changed. The refresh button (**Test connection**) next to the connection status at the top right checks them without saving. All other settings are saved automatically and never contact Microsoft Graph: tick boxes at once, text fields when you leave them or press Enter. An invalid value is not saved, and the reason is shown in its box. The **Authentication** section is open while these values are missing and collapsed once the app is configured; click its title to open it.
+
+The inventory options are under **Inventory settings**. The remaining options are under **WoL settings**. **Reset to default** under **Magic packet methods** also clears the SecureOn password. Every **Reset to default** link saves its box at once.
 
 ## Usage
 
@@ -89,7 +90,7 @@ Tick devices and click **Check**. Green is reachable, red is not reachable.
 | **WinRM** | TCP port 5985 or 5986 | Off |
 | **RDP** | TCP port 3389 | Off |
 
-Enable or disable the tests under **Device check** on the **Settings** tab.
+Enable or disable the tests under **Device tab** > **Device check** on the **Settings** tab.
 
 ## Magic packet methods
 
@@ -108,18 +109,11 @@ Packets are sent to the Ethernet MAC address of the device, one for every enable
 - Wake-on-LAN enabled in BIOS/UEFI and in the network adapter settings
 - Device connected by Ethernet and powered
 - Windows Fast Startup may prevent waking from shutdown
-- The sender must reach the target subnet. The subnet broadcast reaches only the subnet of the selected adapter.
+- The sender must reach the target subnet. The subnet broadcast reaches only the subnet of the automatically chosen adapter.
 
 ## Network adapter and broadcast address
 
-Choose the adapter to send from under **Network adapter** on the **Settings** tab. The broadcast address is calculated from the adapter before every wake and written to the log.
-
-| Selection | Packets leave through | Broadcast address |
-|---|---|---|
-| **Automatic** (default) | The route Windows chooses | That of the best adapter |
-| A specific adapter | That adapter | That of the selected adapter |
-
-**Automatic** prefers an adapter with a default gateway, physical before VPN or virtual, wired before Wi-Fi. **Refresh adapters** reloads the list.
+The adapter is chosen automatically. Windows chooses the route for the packets, and the broadcast address is calculated before every wake from the best adapter with a default gateway: physical before VPN or virtual, wired before Wi-Fi. The address is written to the log.
 
 ## Inventory options
 
@@ -144,12 +138,12 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 | Connection failed | Tenant and client ID, uploaded certificate, admin consent. A new certificate can take a few minutes to work. |
 | Primary user error 403 | `User.Read.All` added as **Application** permission with admin consent, then restart the app. |
 | A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
-| **Unsaved changes** stays after **Apply settings** | The connection test failed. Check the log. |
+| **Authenticate** stays active after clicking it | The connection test failed. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
-| No **WinRM** or **RDP** column, or no **Check** button | Enable the test under **Device check** and click **Apply settings**. |
+| No **WinRM** or **RDP** column, or no **Check** button | Enable the test under **Device check**. |
 | Dot is red for a device that is on | Name resolution, the wired IP in Intune and the firewall on the device. |
 | Certificate upload is refused | The tenant policy allows a shorter validity. Generate a certificate with a shorter validity. |
-| Wrong broadcast address or network | Select the right **Network adapter** instead of **Automatic**. |
+| Wrong broadcast address or network | Check which adapters are connected, for example disconnect a VPN, then wake again. |
 
 ## Limitations
 
