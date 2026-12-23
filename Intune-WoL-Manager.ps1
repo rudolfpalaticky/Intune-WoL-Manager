@@ -1359,21 +1359,17 @@ $script:WorkerTimer.Add_Tick({
 
         if ($script:WorkerKind -eq "Inventory") {
             $sort = @($DeviceGrid.Items.SortDescriptions)
-            # one table refresh at the end instead of one per device
-            $defer = $null
-            try { $defer = $DeviceGrid.Items.DeferRefresh() } catch {}
-            try {
-                $script:Inventory.Clear()
-                foreach ($item in $output) {
-                    if ($item -and $item.PSObject.Properties["DeviceName"]) {
-                        $item.PSObject.Properties.Add([System.Management.Automation.PSNoteProperty]::new("Selected", $false))
-                        $script:Inventory.Add($item)
-                    }
+            # The new inventory is filled into a list that is not shown yet and then handed to the
+            # table in one step, so the table is built once instead of once per device.
+            $loaded = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
+            foreach ($item in $output) {
+                if ($item -and $item.PSObject.Properties["DeviceName"]) {
+                    $item | Add-Member -NotePropertyName Selected -NotePropertyValue $false -Force
+                    $loaded.Add($item)
                 }
             }
-            finally {
-                if ($defer) { $defer.Dispose() }
-            }
+            $script:Inventory = $loaded
+            $DeviceGrid.ItemsSource = $script:Inventory
             Update-DeviceCount
             Update-SearchIndex
             Set-GridSort $sort
