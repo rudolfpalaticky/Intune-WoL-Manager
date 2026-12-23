@@ -75,7 +75,7 @@ if (-not $IsWindows) {
 if (-not (Get-Module -ListAvailable -Name Microsoft.Graph.Authentication)) {
     Install-Module Microsoft.Graph.Authentication -Scope CurrentUser -Force
 }
-Import-Module Microsoft.Graph.Authentication
+# The module is loaded by the background workers that use it, not here, so the window opens sooner.
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
 
@@ -179,7 +179,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
     <Style x:Key="CellMuted" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
       <Setter Property="Foreground" Value="#94A3B8"/>
     </Style>
-    <!-- Tick box and Ping/WinRM/RDP cells: no data to copy, so they are never highlighted as selected -->
+    <!-- Tick box, Ping/WinRM/RDP and filler cells: no data to copy, so they are never highlighted as selected -->
     <Style x:Key="PlainCell" TargetType="DataGridCell">
       <Setter Property="Padding" Value="8,5"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -549,6 +549,9 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
+              <!-- empty column that takes up the spare width, so no data column has to stretch -->
+              <DataGridTemplateColumn Width="*" MinWidth="0" CanUserSort="False" CanUserReorder="False" CanUserResize="False"
+                                      CellStyle="{StaticResource PlainCell}"/>
             </DataGrid.Columns>
           </DataGrid>
           <!-- Drag the gap between the table and the log to resize the log -->
@@ -1273,8 +1276,8 @@ function Set-GridSort {
     }
 }
 
-# Columns shrink with the window in proportion to their text. Apart from the last
-# one, they never grow wider than their longest text; the last fills the window.
+# Text columns shrink with the window in proportion to their text and never grow wider than
+# their longest text. The empty last column takes up whatever width is left.
 
 function Measure-CellText {
     param([string]$Text, [string]$Font = "Segoe UI", [System.Windows.FontWeight]$Weight = [System.Windows.FontWeights]::Normal)
@@ -1286,14 +1289,8 @@ function Measure-CellText {
 }
 
 function Update-ColumnWidths {
-    # the last text column; the fixed-width Ping, WinRM and RDP columns follow it
-    $last = 0
-    for ($index = $DeviceGrid.Columns.Count - 1; $index -ge 1; $index--) {
-        if ($DeviceGrid.Columns[$index] -is [System.Windows.Controls.DataGridTextColumn]) { $last = $index; break }
-    }
-    for ($index = 1; $index -le $last; $index++) {
-        $column = $DeviceGrid.Columns[$index]
-        # the Ping, WinRM and RDP dot columns have a fixed width
+    foreach ($column in $DeviceGrid.Columns) {
+        # the tick box and the Ping, WinRM and RDP columns have a fixed width; the last column is the filler
         if ($column -isnot [System.Windows.Controls.DataGridTextColumn]) { continue }
         $name = $column.Binding.Path.Path
 
@@ -1312,8 +1309,7 @@ function Update-ColumnWidths {
         $column.MinWidth = [Math]::Min($width, 90)
         $column.Width = [System.Windows.Controls.DataGridLength]::new(
             $width, [System.Windows.Controls.DataGridLengthUnitType]::Star)
-        # the last text column is uncapped so the table always reaches the window edge
-        $column.MaxWidth = if ($index -lt $last) { $width } else { [double]::PositiveInfinity }
+        $column.MaxWidth = $width
     }
 }
 
@@ -1381,6 +1377,8 @@ function Import-InventoryCache {
         # never show devices that belong to another tenant
         if ($cache.TenantId -ne $script:Config.TenantId) { return }
 
+        # filled into a list that is not shown yet, then handed to the table in one step
+        $loaded = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
         foreach ($item in @($cache.Devices)) {
             if (-not $item -or -not $item.EthernetMAC) { continue }
             $properties = $item.PSObject.Properties
@@ -1393,8 +1391,10 @@ function Import-InventoryCache {
             # inventories saved by earlier versions hold MAC addresses without dashes
             $item.EthernetMAC = Format-MacAddress "$($item.EthernetMAC)"
             $item.PrimaryUser = "$($item.PrimaryUser)" -replace '[^;<>]*<([^<>]*)>', '$1'
-            $script:Inventory.Add($item)
+            $loaded.Add($item)
         }
+        $script:Inventory = $loaded
+        $DeviceGrid.ItemsSource = $script:Inventory
         Update-DeviceCount
         Update-SearchIndex
         $when = ([datetime]$cache.SavedAt).ToString("g")
@@ -1445,6 +1445,7 @@ $script:WorkerTimer.Add_Tick({
     }
 
     $script:WorkerTimer.Stop()
+    $status = "Ready"
 
     try {
         $output = @($script:Worker.EndInvoke($script:WorkerHandle))
@@ -1518,6 +1519,8 @@ $script:WorkerTimer.Add_Tick({
                 }
                 elseif ($script:TestMode -eq "Apply") {
                     try {
+                        # only verified values are used for the inventory
+                        foreach ($key in "TenantId","ClientId","CertificateThumbprint") { $script:Config[$key] = $test.Settings[$key] }
                         Save-ConnectionSettings $test.Settings
                         $script:AppliedConnection = @($test.Settings.TenantId, $test.Settings.ClientId, $test.Settings.CertificateThumbprint) -join "|"
                         Update-PendingState
@@ -1545,8 +1548,6 @@ $script:WorkerTimer.Add_Tick({
             }
             $script:TestMode = "Silent"
         }
-
-        $StatusText.Text = "Ready"
     }
     catch {
         if ($script:CancelRequested) {
@@ -1558,7 +1559,11 @@ $script:WorkerTimer.Add_Tick({
         }
         else {
             Add-Log "Worker failed: $($_.Exception.Message)" "ERROR"
-            $StatusText.Text = "Operation failed"
+            $status = "Operation failed"
+            if ($script:WorkerKind -eq "ConnectionTest") {
+                Set-ConnectionStatus "Not verified" "#FBBF24"
+                $script:TestMode = "Silent"
+            }
         }
     }
     finally {
@@ -1567,7 +1572,7 @@ $script:WorkerTimer.Add_Tick({
         $script:WorkerHandle = $null
         $script:WorkerKind = $null
         $script:CancelRequested = $false
-        Set-Busy $false "Ready"
+        Set-Busy $false $status
     }
 })
 
@@ -2063,9 +2068,12 @@ $SearchBox.Add_PreviewKeyDown({
 })
 
 $RefreshButton.Add_Click({
-    if ($TenantBox.Text -match '^YOUR-' -or $ClientBox.Text -match '^YOUR-' -or $ThumbBox.Text -match '^YOUR-') {
-        [System.Windows.MessageBox]::Show("Complete Tenant ID, Client ID and certificate thumbprint in Settings first.","Configuration required") | Out-Null
-        return
+    # the inventory uses the applied connection values, not what is being typed on the Settings tab
+    foreach ($key in "TenantId","ClientId","CertificateThumbprint") {
+        if (-not $script:Config[$key] -or $script:Config[$key] -match '^YOUR-') {
+            [System.Windows.MessageBox]::Show("Enter the Tenant ID, Client ID and certificate thumbprint on the Settings tab and click Apply settings first.","Configuration required") | Out-Null
+            return
+        }
     }
     Start-Worker -Kind "Inventory" -Code $script:InventoryWorkerCode -Arguments @(Copy-Config)
 })
@@ -2153,8 +2161,11 @@ function Start-ConnectionTest {
     if (-not $cfg.TenantId -or $cfg.TenantId -match '^YOUR-') { throw "Enter the Tenant ID." }
     if (-not [guid]::TryParse($cfg.ClientId, [ref]$guid)) { throw "Application (client) ID must be a GUID." }
     if ($thumb.Length -ne 40) { throw "Certificate thumbprint must be 40 hexadecimal characters." }
-    $cert = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My |
-        Where-Object Thumbprint -eq $thumb | Select-Object -First 1
+    $cert = $null
+    foreach ($store in "CurrentUser","LocalMachine") {
+        $cert = Get-Item -LiteralPath "Cert:\$store\My\$thumb" -ErrorAction SilentlyContinue
+        if ($cert) { break }
+    }
     if (-not $cert) { throw "Certificate not found in CurrentUser\My or LocalMachine\My." }
     if (-not $cert.HasPrivateKey) { throw "Certificate has no private key." }
     if ($cert.NotAfter -lt (Get-Date)) { throw "Certificate expired on $($cert.NotAfter)." }
@@ -2173,10 +2184,12 @@ $SaveSettingsButton.Add_Click({
 
         $connectionChanged = (Get-ConnectionState) -ne $script:AppliedConnection
 
+        Read-MethodOptions
         $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
-        Read-MethodOptions
         $script:Config.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text.Trim()))
+        # show the value that is actually used, for example 10 when 15 was typed
+        $BatchBox.Text = [string]$script:Config.DevicesPerBatch
         $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
         foreach ($name in $script:CheckNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
         Save-Settings
@@ -2190,12 +2203,10 @@ $SaveSettingsButton.Add_Click({
             return
         }
 
-        $script:Config.TenantId = $TenantBox.Text.Trim()
-        $script:Config.ClientId = $ClientBox.Text.Trim()
-        $script:Config.CertificateThumbprint = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
-        $ThumbBox.Text = $script:Config.CertificateThumbprint
-        Update-PendingState
-        Set-ConnectionStatus "Not verified" "#FBBF24"
+        # show the thumbprint the way it is saved (no spaces, upper case), so it compares equal afterwards
+        $thumb = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+        if ($thumb.Length -eq 40) { $ThumbBox.Text = $thumb }
+        # the new values are taken over only when the test succeeds
         Start-ConnectionTest -Mode Apply
     }
     catch {
@@ -2208,15 +2219,15 @@ $TestConnectionButton.Add_Click({
     catch { [System.Windows.MessageBox]::Show($_.Exception.Message,"Connection test") | Out-Null }
 })
 
+# Checks the method tick boxes first, so an invalid combination changes nothing.
 function Read-MethodOptions {
-    foreach ($name in $script:MethodNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
-    if (-not ($script:Config.SendSubnetBroadcast -or $script:Config.SendLimitedBroadcast -or
-        $script:Config.SendUnicastWired)) {
+    if (-not ($SendSubnetBroadcast.IsChecked -or $SendLimitedBroadcast.IsChecked -or $SendUnicastWired.IsChecked)) {
         throw "Enable at least one packet destination."
     }
-    if (-not ($script:Config.SendPort9 -or $script:Config.SendPort7 -or $script:Config.SendPort0)) {
+    if (-not ($SendPort9.IsChecked -or $SendPort7.IsChecked -or $SendPort0.IsChecked)) {
         throw "Enable at least one UDP port."
     }
+    foreach ($name in $script:MethodNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
 }
 
 $ResetMethodsButton.Add_Click({
@@ -2251,10 +2262,10 @@ function Invoke-WakeSelection {
     }
 
     try {
-        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
-        $script:Config.SecureOn = $SecureOnBox.Text.Trim()
         Read-MethodOptions
+        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
+        $script:Config.SecureOn = $SecureOnBox.Text.Trim()
         # the broadcast address always comes from the selected adapter, as it is right now
         $script:Config.BroadcastAddress = ""
         if ($script:Config.SendSubnetBroadcast) {
@@ -2483,8 +2494,8 @@ $Window.Add_Closed({
     $script:SearchPoll.Stop()
     try { $script:SearchRunspace.Dispose() } catch {}
     if ($script:Worker) {
-        try { $script:Worker.Stop() } catch {}
-        try { $script:Worker.Dispose() } catch {}
+        # do not wait for a Graph request that is still running
+        try { [void]$script:Worker.BeginStop($null, $null) } catch {}
     }
 })
 

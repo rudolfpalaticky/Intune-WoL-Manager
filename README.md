@@ -69,7 +69,7 @@ A tenant can limit the certificate validity with the application policy **Restri
 
 ### 4. Connect
 
-Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection is tested, and the values are saved only if the test succeeds.
+Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection is tested, and the values are saved and used for **Refresh inventory** only if the test succeeds.
 
 - **Apply settings** tests the connection only when these three values change.
 - **Test connection** tests the values entered without saving them.
@@ -110,7 +110,7 @@ Type in the search box to filter on any column. A MAC address can be typed with 
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Cells are copied as tab-separated text. The tick box, **Ping**, **WinRM** and **RDP** columns cannot be highlighted or copied.
+Cells are copied as tab-separated text. The tick box, **Ping**, **WinRM** and **RDP** columns and the empty column at the right cannot be highlighted or copied.
 
 ## Magic packet methods
 
