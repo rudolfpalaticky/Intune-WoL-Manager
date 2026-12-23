@@ -179,6 +179,20 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
     <Style x:Key="CellMuted" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
       <Setter Property="Foreground" Value="#94A3B8"/>
     </Style>
+    <!-- Tick box and Ping/WinRM/RDP cells: no data to copy, so they are never highlighted as selected -->
+    <Style x:Key="PlainCell" TargetType="DataGridCell">
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="DataGridRow">
       <Setter Property="Background" Value="#172033"/>
       <Setter Property="MinHeight" Value="36"/>
@@ -472,7 +486,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               </ContextMenu>
             </DataGrid.ContextMenu>
             <DataGrid.Columns>
-              <DataGridTemplateColumn Width="62" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
+              <DataGridTemplateColumn Width="62" CanUserSort="False" CanUserReorder="False" CanUserResize="False"
+                                      CellStyle="{StaticResource PlainCell}">
                 <!-- header checkbox: ticks all rows currently shown, or clears every tick -->
                 <DataGridTemplateColumn.Header>
                   <CheckBox x:Name="SelectAllBox" Style="{StaticResource GridCheck}" Margin="12,0,0,0"
@@ -496,8 +511,16 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <DataGridTextColumn Header="Hostname" Binding="{Binding DeviceName}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellHost}"/>
+              <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
+              <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
+              <DataGridTextColumn Header="Wired IP" Binding="{Binding WiredIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
+              <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="OS" Binding="{Binding OperatingSystem}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="OS version" Binding="{Binding OSVersion}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <!-- check results: last columns, right of the data -->
               <DataGridTemplateColumn Header="Ping" Width="64" CanUserResize="False" SortMemberPath="PingState"
-                                      ClipboardContentBinding="{Binding PingState}">
+                                      CellStyle="{StaticResource PlainCell}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <Border Background="Transparent" ToolTip="{Binding PingInfo}">
@@ -507,7 +530,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <DataGridTemplateColumn Header="WinRM" Width="78" CanUserResize="False" SortMemberPath="WinRMState"
-                                      ClipboardContentBinding="{Binding WinRMState}">
+                                      CellStyle="{StaticResource PlainCell}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <Border Background="Transparent" ToolTip="{Binding WinRMInfo}">
@@ -517,7 +540,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <DataGridTemplateColumn Header="RDP" Width="64" CanUserResize="False" SortMemberPath="RDPState"
-                                      ClipboardContentBinding="{Binding RDPState}">
+                                      CellStyle="{StaticResource PlainCell}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <Border Background="Transparent" ToolTip="{Binding RDPInfo}">
@@ -526,13 +549,6 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
-              <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
-              <DataGridTextColumn Header="Wired IP" Binding="{Binding WiredIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
-              <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
-              <DataGridTextColumn Header="OS" Binding="{Binding OperatingSystem}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
-              <DataGridTextColumn Header="OS version" Binding="{Binding OSVersion}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
-              <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
             </DataGrid.Columns>
           </DataGrid>
           <!-- Drag the gap between the table and the log to resize the log -->
@@ -1270,7 +1286,11 @@ function Measure-CellText {
 }
 
 function Update-ColumnWidths {
-    $last = $DeviceGrid.Columns.Count - 1
+    # the last text column; the fixed-width Ping, WinRM and RDP columns follow it
+    $last = 0
+    for ($index = $DeviceGrid.Columns.Count - 1; $index -ge 1; $index--) {
+        if ($DeviceGrid.Columns[$index] -is [System.Windows.Controls.DataGridTextColumn]) { $last = $index; break }
+    }
     for ($index = 1; $index -le $last; $index++) {
         $column = $DeviceGrid.Columns[$index]
         # the Ping, WinRM and RDP dot columns have a fixed width
@@ -1292,7 +1312,7 @@ function Update-ColumnWidths {
         $column.MinWidth = [Math]::Min($width, 90)
         $column.Width = [System.Windows.Controls.DataGridLength]::new(
             $width, [System.Windows.Controls.DataGridLengthUnitType]::Star)
-        # the last column is uncapped so the table always reaches the window edge
+        # the last text column is uncapped so the table always reaches the window edge
         $column.MaxWidth = if ($index -lt $last) { $width } else { [double]::PositiveInfinity }
     }
 }
@@ -2396,6 +2416,8 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
         $node = if ($node -is [System.Windows.Media.Visual]) { [System.Windows.Media.VisualTreeHelper]::GetParent($node) }
             else { [System.Windows.LogicalTreeHelper]::GetParent($node) }
     }
+    # the tick box and dot cells hold no data and are never selected this way
+    if ($node -and $node.Column -isnot [System.Windows.Controls.DataGridTextColumn]) { return }
     if ($node -and -not $node.IsSelected) {
         $cell = [System.Windows.Controls.DataGridCellInfo]::new($node)
         $DeviceGrid.UnselectAllCells()

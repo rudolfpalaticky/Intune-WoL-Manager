@@ -88,7 +88,7 @@ Drag the gap between the table and the execution log to change the height of the
 
 ### Check (ping, WinRM and RDP)
 
-Tick devices and click **Check**. The enabled tests run in parallel and the results appear as dots: green is reachable, red is not reachable, a grey ring is not checked.
+Tick devices and click **Check**. The enabled tests run in parallel and the results appear as dots in the last columns of the table: green is reachable, red is not reachable, a grey ring is not checked.
 
 | Column | Test | Default |
 |---|---|---|
@@ -110,7 +110,7 @@ Type in the search box to filter on any column. A MAC address can be typed with 
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Cells are copied as tab-separated text. The tick box, **Ping**, **WinRM** and **RDP** columns are not copied.
+Cells are copied as tab-separated text. The tick box, **Ping**, **WinRM** and **RDP** columns cannot be highlighted or copied.
 
 ## Magic packet methods
 
