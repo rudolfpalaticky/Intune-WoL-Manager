@@ -56,13 +56,13 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
    - **Existing certificate:** Enter its thumbprint.
    - **New certificate:** Configure the options below, click **Generate certificate**, and confirm. The certificate is added to `CurrentUser\My`, the `.cer` file is exported, and the thumbprint is filled in automatically.
 
-   | Option | Default | Other choices |
-   |---|---|---|
-   | Name | Intune-WoL-Manager-GraphAuth | Up to 64 letters, digits, spaces, `.`, `-`, `_` |
-   | Validity | 2 years | Whole years, months or days, up to 10 years |
-   | RSA key size | 2048-bit | 3072-bit, 4096-bit |
-   | Signature | SHA-256 | SHA-384, SHA-512 |
-   | Exportable private key | Off | On |
+| Option | Default | Other choices |
+|---|---|---|
+| Name | Intune-WoL-Manager-GraphAuth | Up to 64 letters, digits, spaces, `.`, `-`, `_` |
+| Validity | 2 years | Whole years, months or days, up to 10 years |
+| RSA key size | 2048-bit | 3072-bit, 4096-bit |
+| Signature | SHA-256 | SHA-384, SHA-512 |
+| Exportable private key | Off | On |
 
 3. Upload the `.cer` file to your app registration under **Certificates & secrets** > **Certificates**. (A tenant policy may restrict maximum validity; see [Configure restrictions on how applications can be configured](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-app-management-policies).)
 4. Click **Authenticate**. Settings are saved automatically.
