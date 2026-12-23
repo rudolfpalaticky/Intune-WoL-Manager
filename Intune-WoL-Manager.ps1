@@ -49,6 +49,11 @@ $script:Config = [ordered]@{
     SendPort9               = $true
     SendPort7               = $false
     SendPort0               = $false
+
+    # Tests run by the Check button. Disabled tests are not shown on the Devices tab.
+    CheckPing               = $true
+    CheckWinRM              = $false
+    CheckRDP                = $false
 }
 
 # ============================== PRE-FLIGHT ==============================
@@ -413,7 +418,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <StackPanel Grid.Column="3" Orientation="Horizontal">
               <Button x:Name="WakeSelectedButton" Content="⚡ Wake selected" Margin="0" Background="#047857" BorderBrush="#059669"/>
               <Button x:Name="CheckButton" Content="Check" Margin="8,0,0,0"
-                      ToolTip="Check the ticked devices: ping, WinRM (port 5985 or 5986) and RDP (port 3389), all at the same time"/>
+                      ToolTip="Run the enabled checks for the ticked devices"/>
               <Button x:Name="CancelButton" Content="Cancel" Margin="8,0,0,0" ToolTip="Cancel the running operation" Background="#991B1B" BorderBrush="#DC2626" IsEnabled="False"/>
             </StackPanel>
           </Grid>
@@ -587,6 +592,14 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
                        Text="SecureOn is an optional Wake-on-LAN password that some network adapters support. If it is set on a device (BIOS/UEFI or adapter settings), that device wakes only when the packet carries the same value. Leave empty if your devices do not use it. Format: AA-BB-CC-DD-EE-FF or 8 hex digits. It is stored and sent unencrypted."/>
             <Separator Background="#475569" Margin="0,8,0,16"/>
+            <TextBlock Text="Device check" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+            <TextBlock Text="Tests run by the Check button on the Devices tab" Foreground="#9CA3AF" Margin="0,0,0,2"/>
+            <CheckBox x:Name="CheckPing" Content="Ping (ICMP echo)" IsChecked="True"/>
+            <CheckBox x:Name="CheckWinRM" Content="WinRM (TCP port 5985 or 5986)"/>
+            <CheckBox x:Name="CheckRDP" Content="RDP (TCP port 3389)"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,4,0,12"
+                       Text="Only the enabled tests are run, and only they have a column on the Devices tab. With no test enabled, the Check button is hidden."/>
+            <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Inventory" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Devices per Graph batch (1 to 10)" Foreground="#9CA3AF"/>
             <TextBox x:Name="BatchBox" Text="10" Width="100" HorizontalAlignment="Left" Margin="0,4,0,4"/>
@@ -601,6 +614,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
           <Border Grid.Row="1" Background="#0F172A" BorderBrush="#374151" BorderThickness="0,1,0,0" Padding="18,8">
             <StackPanel Orientation="Horizontal">
               <Button x:Name="SaveSettingsButton" Content="Apply settings" Margin="0" Background="#075985"/>
+              <Button x:Name="TestConnectionButton" Content="Test connection" Margin="8,0,0,0"
+                      ToolTip="Test the connection with the values entered above, without saving them"/>
               <TextBlock x:Name="PendingText" Text="● Unsaved changes. Click Apply settings to save them." Foreground="#FBBF24"
                          VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed"/>
             </StackPanel>
@@ -616,6 +631,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                  VerticalAlignment="Center" Margin="0,0,20,0"/>
       <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Fill="#FBBF24" Margin="0,0,8,0" VerticalAlignment="Center"/>
       <TextBlock x:Name="ConnectionText" Text="Not connected" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+      <Button x:Name="RetestButton" Content="&#x21BB;" Margin="8,0,0,0" Padding="7,1" FontSize="15" VerticalAlignment="Center"
+              ToolTip="Test the connection again"/>
     </StackPanel>
 
     <!-- Status footer -->
@@ -641,7 +658,7 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 # ============================== CONTROL REFERENCES ==============================
 
 $controlNames = @(
-    "ConnectionDot","ConnectionText",
+    "ConnectionDot","ConnectionText","RetestButton","TestConnectionButton","CheckPing","CheckWinRM","CheckRDP",
     "SearchBox","RefreshButton","DeviceCountText",
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","CheckButton","LogRow",
     "AdapterList","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
@@ -784,6 +801,7 @@ $script:LogHeight = 170
 $script:SavedConnection = [ordered]@{}
 
 $script:MethodNames = "SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0"
+$script:CheckNames = "CheckPing","CheckWinRM","CheckRDP"
 $script:MethodDefaults = @{}
 foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
 
@@ -818,7 +836,7 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             $script:Config.DevicesPerBatch = [Math]::Min(10, [Math]::Max(1, [int]$saved.DevicesPerBatch))
         }
         if ($saved.SecureOn -and (Test-SecureOn $saved.SecureOn)) { $script:Config.SecureOn = [string]$saved.SecureOn }
-        foreach ($name in $script:MethodNames) {
+        foreach ($name in @($script:MethodNames) + @($script:CheckNames)) {
             if ($saved.$name -is [bool]) { $script:Config[$name] = $saved.$name }
         }
         # earlier versions had a single unicast switch
@@ -847,7 +865,7 @@ function Save-Settings {
     $batch = $BatchBox.Text.Trim() -as [int]
     $data.DevicesPerBatch = if ($batch) { [Math]::Min(10, [Math]::Max(1, $batch)) } else { $script:Config.DevicesPerBatch }
     $data.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
-    foreach ($name in $script:MethodNames) { $data[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
+    foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { $data[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
     $secureOn = $SecureOnBox.Text.Trim()
     $data.SecureOn = if (Test-SecureOn $secureOn) { $secureOn } else { $script:Config.SecureOn }
     $data.LogHeight = [int][Math]::Round($LogRow.Height.Value)
@@ -869,7 +887,7 @@ function Save-ConnectionSettings {
 # because the connection values are only saved after a successful connection test.
 function Get-OptionState {
     $values = @("$($AdapterList.SelectedItem.Id)", $SecureOnBox.Text.Trim(), $BatchBox.Text.Trim(), [bool]$SettingsWindowsOnly.IsChecked)
-    foreach ($name in $script:MethodNames) { $values += [bool](Get-Variable $name -ValueOnly).IsChecked }
+    foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { $values += [bool](Get-Variable $name -ValueOnly).IsChecked }
     return $values -join "|"
 }
 
@@ -888,6 +906,20 @@ function Copy-Config {
     $copy = [ordered]@{}
     foreach ($key in $script:Config.Keys) { $copy[$key] = $script:Config[$key] }
     return $copy
+}
+
+# Shows the Ping, WinRM and RDP columns and the Check button only for the enabled tests.
+$script:CheckKinds = @()
+function Update-CheckColumns {
+    $kinds = @(foreach ($kind in "Ping","WinRM","RDP") { if ($script:Config["Check$kind"]) { $kind } })
+    foreach ($column in $DeviceGrid.Columns) {
+        if ($column.Header -is [string] -and $column.Header -in "Ping","WinRM","RDP") {
+            $column.Visibility = if ($column.Header -in $kinds) { "Visible" } else { "Collapsed" }
+        }
+    }
+    $CheckButton.Visibility = if ($kinds.Count -gt 0) { "Visible" } else { "Collapsed" }
+    $CheckButton.ToolTip = "Check the ticked devices: $($kinds -join ', ')"
+    $script:CheckKinds = $kinds
 }
 
 function Set-ConnectionStatus {
@@ -913,13 +945,16 @@ $ClientBox.Text = $Config.ClientId
 $ThumbBox.Text = $Config.CertificateThumbprint
 $BatchBox.Text = [string]$Config.DevicesPerBatch
 $SecureOnBox.Text = [string]$Config.SecureOn
-foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
+foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
 $SettingsWindowsOnly.IsChecked = $Config.WindowsOnly
+Update-CheckColumns
 $LogRow.Height = [System.Windows.GridLength]::new($script:LogHeight)
 
 # what the Settings tab showed when it was last applied (or loaded)
 $script:AppliedOptions = Get-OptionState
 $script:AppliedConnection = Get-ConnectionState
+# a change of the connection values or of the network adapter starts a connection test on Apply settings
+$script:AppliedAdapter = "$($AdapterList.SelectedItem.Id)"
 
 $DeviceGrid.ItemsSource = $script:Inventory
 
@@ -938,6 +973,8 @@ function Set-Busy {
     $WakeSelectedButton.IsEnabled = -not $Busy
     $CheckButton.IsEnabled = -not $Busy
     $SaveSettingsButton.IsEnabled = -not $Busy
+    $TestConnectionButton.IsEnabled = -not $Busy
+    $RetestButton.IsEnabled = -not $Busy
     $BusyProgress.Visibility = if ($Busy) { "Visible" } else { "Collapsed" }
     $BusyProgress.IsIndeterminate = $Busy
     # one Cancel button for every operation
@@ -1295,7 +1332,8 @@ $script:WorkerTimer.Add_Tick({
 
         elseif ($script:WorkerKind -eq "Check") {
             Receive-CheckResults
-            $summary = "Check: $($script:CheckDone) of $($script:CheckTotal) devices checked. Reachable: ping $($script:CheckCounts.Ping), WinRM $($script:CheckCounts.WinRM), RDP $($script:CheckCounts.RDP)."
+            $reachable = @($script:CheckKinds | ForEach-Object { "$_ $($script:CheckCounts[$_])" }) -join ", "
+            $summary = "Check: $($script:CheckDone) of $($script:CheckTotal) devices checked. Reachable: $reachable."
             if ($script:CheckDone -lt $script:CheckTotal) {
                 Add-Log "$summary Cancelled before $($script:CheckTotal - $script:CheckDone) devices were fully checked." "WARN"
             }
@@ -1310,7 +1348,13 @@ $script:WorkerTimer.Add_Tick({
                     Set-ConnectionStatus "Connected, primary user unavailable" "#FBBF24"
                     Add-Log $test.Warning "WARN"
                 }
-                if (-not $script:StartupTest) {
+                if ($script:TestMode -eq "Manual") {
+                    $text = "Connection successful."
+                    if ($test.Warning) { $text += "`n`n$($test.Warning)" }
+                    if ((Get-ConnectionState) -ne $script:AppliedConnection) { $text += "`n`nThe connection values are not saved yet. Click Apply settings to save them." }
+                    [System.Windows.MessageBox]::Show($text,"Connection test") | Out-Null
+                }
+                elseif ($script:TestMode -eq "Apply") {
                     try {
                         Save-ConnectionSettings $test.Settings
                         $script:AppliedConnection = @($test.Settings.TenantId, $test.Settings.ClientId, $test.Settings.CertificateThumbprint) -join "|"
@@ -1330,11 +1374,14 @@ $script:WorkerTimer.Add_Tick({
                 $reason = if ($test) { $test.Message } else { "The connection test returned no result." }
                 Set-ConnectionStatus "Connection failed" "#F87171"
                 Add-Log "Connection test failed: $reason" "ERROR"
-                if (-not $script:StartupTest) {
+                if ($script:TestMode -eq "Apply") {
                     [System.Windows.MessageBox]::Show("Connection failed. Connection settings were not saved.`n`n$reason","Settings") | Out-Null
                 }
+                elseif ($script:TestMode -eq "Manual") {
+                    [System.Windows.MessageBox]::Show("Connection failed.`n`n$reason","Connection test") | Out-Null
+                }
             }
-            $script:StartupTest = $false
+            $script:TestMode = "Silent"
         }
 
         $StatusText.Text = "Ready"
@@ -1344,7 +1391,7 @@ $script:WorkerTimer.Add_Tick({
             Add-Log "$($script:WorkerKind) cancelled." "WARN"
             if ($script:WorkerKind -eq "ConnectionTest") {
                 Set-ConnectionStatus "Not verified" "#FBBF24"
-                $script:StartupTest = $false
+                $script:TestMode = "Silent"
             }
         }
         else {
@@ -1668,7 +1715,7 @@ $script:WakeWorkerCode = {
 
 # ============================== REACHABILITY CHECKS ==============================
 
-# One check covers three tests, all running at the same time for every device:
+# One check covers the tests enabled on the Settings tab, all running at the same time for every device:
 #   Ping:  ICMP echo.
 #   WinRM: a TCP connection to port 5985 (HTTP) or 5986 (HTTPS).
 #   RDP:   a TCP connection to port 3389.
@@ -1676,7 +1723,7 @@ $script:WakeWorkerCode = {
 # IP addresses from Intune. Results are put on a queue, so the table is updated while the
 # check is still running.
 $script:CheckWorkerCode = {
-    param($devices, $cancel, $queue)
+    param($kinds, $devices, $cancel, $queue)
 
     $timeout = 2000
     $ports = @{ WinRM = @(5985, 5986); RDP = @(3389) }
@@ -1688,7 +1735,7 @@ $script:CheckWorkerCode = {
 
     $entries = @(foreach ($d in $devices) {
         $targets = @(@("$($d.DeviceName)") + @("$($d.WiredIP)" -split ',\s*') | Where-Object { $_ } | Select-Object -Unique)
-        $tracks = @(foreach ($kind in "Ping","WinRM","RDP") {
+        $tracks = @(foreach ($kind in $kinds) {
             $candidates = @(foreach ($target in $targets) {
                 if ($kind -eq "Ping") { @{ Target = $target; Port = 0 } }
                 else { foreach ($port in $ports[$kind]) { @{ Target = $target; Port = $port } } }
@@ -1810,6 +1857,8 @@ function Receive-CheckResults {
 }
 
 function Invoke-DeviceCheck {
+    $kinds = @($script:CheckKinds)
+    if ($kinds.Count -eq 0) { return }
     $devices = @(Get-SelectedDevices)
     if ($devices.Count -eq 0) {
         [System.Windows.MessageBox]::Show("Tick at least one device first.","No devices selected") | Out-Null
@@ -1829,7 +1878,7 @@ function Invoke-DeviceCheck {
     $script:CheckDone = 0
     $script:CheckCounts = @{ Ping = 0; WinRM = 0; RDP = 0 }
     $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
-    Start-Worker -Kind "Check" -Code $script:CheckWorkerCode -Arguments @($list, $script:CancelState, $script:CheckQueue)
+    Start-Worker -Kind "Check" -Code $script:CheckWorkerCode -Arguments @($kinds, $list, $script:CancelState, $script:CheckQueue)
 }
 
 # ============================== EVENTS ==============================
@@ -1909,44 +1958,93 @@ $GenerateCertificateButton.Add_Click({
     }
 })
 
+# Tests the connection with the values in the Settings fields.
+#   Apply  - started by Apply settings: the connection values are saved if the test succeeds
+#   Manual - started by Test connection: the result is shown, nothing is saved
+#   Silent - startup and the refresh button in the header: result in the header and the log only
+function Start-ConnectionTest {
+    param([ValidateSet("Apply","Manual","Silent")][string]$Mode)
+
+    if ($script:Worker) {
+        Add-Log "Another operation is already running." "WARN"
+        return
+    }
+
+    $cfg = Copy-Config
+    $cfg.TenantId = $TenantBox.Text.Trim()
+    $cfg.ClientId = $ClientBox.Text.Trim()
+    $thumb = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+    $cfg.CertificateThumbprint = $thumb
+
+    $guid = [guid]::Empty
+    if (-not $cfg.TenantId -or $cfg.TenantId -match '^YOUR-') { throw "Enter the Tenant ID." }
+    if (-not [guid]::TryParse($cfg.ClientId, [ref]$guid)) { throw "Application (client) ID must be a GUID." }
+    if ($thumb.Length -ne 40) { throw "Certificate thumbprint must be 40 hexadecimal characters." }
+    $cert = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My |
+        Where-Object Thumbprint -eq $thumb | Select-Object -First 1
+    if (-not $cert) { throw "Certificate not found in CurrentUser\My or LocalMachine\My." }
+    if (-not $cert.HasPrivateKey) { throw "Certificate has no private key." }
+    if ($cert.NotAfter -lt (Get-Date)) { throw "Certificate expired on $($cert.NotAfter)." }
+
+    Set-ConnectionStatus "Testing connection..." "#FBBF24"
+    $script:TestMode = $Mode
+    Start-Worker -Kind "ConnectionTest" -Code $script:ConnectionTestCode -Arguments @($cfg)
+}
+
+# Apply settings saves the options. The connection is tested only when the tenant ID, client ID,
+# certificate thumbprint or network adapter differ from what was last applied.
 $SaveSettingsButton.Add_Click({
     try {
-        $script:Config.TenantId = $TenantBox.Text.Trim()
-        $script:Config.ClientId = $ClientBox.Text.Trim()
-        $script:Config.CertificateThumbprint = $ThumbBox.Text.Trim()
-        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
+        if (-not ($BatchBox.Text.Trim() -as [int])) { throw "Devices per Graph batch must be a number from 1 to 10." }
+
+        $connectionChanged = (Get-ConnectionState) -ne $script:AppliedConnection
+        $adapterChanged = "$($AdapterList.SelectedItem.Id)" -ne $script:AppliedAdapter
+
+        $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
         Read-MethodOptions
-        $script:Config.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text))
+        $script:Config.DevicesPerBatch = [Math]::Min(10,[Math]::Max(1,[int]$BatchBox.Text.Trim()))
         $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
+        foreach ($name in $script:CheckNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
         Save-Settings
         $script:AppliedOptions = Get-OptionState
+        $script:AppliedAdapter = $script:Config.AdapterId
+        Update-CheckColumns
         Update-PendingState
-        Add-Log "Settings applied. Network and inventory options saved."
+        Add-Log "Settings applied. Network, check and inventory options saved."
 
+        if (-not ($connectionChanged -or $adapterChanged)) {
+            Add-Log "Connection values and network adapter are unchanged, so the connection was not tested."
+            return
+        }
+
+        if ($connectionChanged) {
+            $script:Config.TenantId = $TenantBox.Text.Trim()
+            $script:Config.ClientId = $ClientBox.Text.Trim()
+            $script:Config.CertificateThumbprint = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+            $ThumbBox.Text = $script:Config.CertificateThumbprint
+            Update-PendingState
+        }
         Set-ConnectionStatus "Not verified" "#FBBF24"
-        $thumb = $script:Config.CertificateThumbprint -replace '[^0-9A-Fa-f]',''
-        $script:Config.CertificateThumbprint = $thumb.ToUpperInvariant()
-        $ThumbBox.Text = $script:Config.CertificateThumbprint
-        Update-PendingState
-
-        $guid = [guid]::Empty
-        if (-not $script:Config.TenantId -or $script:Config.TenantId -match '^YOUR-') { throw "Enter the Tenant ID." }
-        if (-not [guid]::TryParse($script:Config.ClientId, [ref]$guid)) { throw "Application (client) ID must be a GUID." }
-        if ($thumb.Length -ne 40) { throw "Certificate thumbprint must be 40 hexadecimal characters." }
-        $cert = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My |
-            Where-Object Thumbprint -eq $thumb | Select-Object -First 1
-        if (-not $cert) { throw "Certificate not found in CurrentUser\My or LocalMachine\My." }
-        if (-not $cert.HasPrivateKey) { throw "Certificate has no private key." }
-        if ($cert.NotAfter -lt (Get-Date)) { throw "Certificate expired on $($cert.NotAfter)." }
-
-        Set-ConnectionStatus "Testing connection..." "#FBBF24"
-        $script:StartupTest = $false
-        Start-Worker -Kind "ConnectionTest" -Code $script:ConnectionTestCode -Arguments @(Copy-Config)
+        Start-ConnectionTest -Mode Apply
     }
     catch {
         [System.Windows.MessageBox]::Show($_.Exception.Message,"Invalid settings") | Out-Null
+    }
+})
+
+$TestConnectionButton.Add_Click({
+    try { Start-ConnectionTest -Mode Manual }
+    catch { [System.Windows.MessageBox]::Show($_.Exception.Message,"Connection test") | Out-Null }
+})
+
+# refresh button next to the connection status
+$RetestButton.Add_Click({
+    try { Start-ConnectionTest -Mode Silent }
+    catch {
+        Set-ConnectionStatus "Not verified" "#FBBF24"
+        Add-Log "Connection test not started: $($_.Exception.Message)" "ERROR"
     }
 })
 
@@ -2118,7 +2216,7 @@ $DeviceGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
 foreach ($box in $TenantBox, $ClientBox, $ThumbBox, $SecureOnBox, $BatchBox) {
     $box.Add_TextChanged({ Update-PendingState })
 }
-foreach ($check in @($SettingsWindowsOnly) + @($script:MethodNames | ForEach-Object { Get-Variable $_ -ValueOnly })) {
+foreach ($check in @($SettingsWindowsOnly) + @(@($script:MethodNames) + @($script:CheckNames) | ForEach-Object { Get-Variable $_ -ValueOnly })) {
     $check.Add_Checked({ Update-PendingState })
     $check.Add_Unchecked({ Update-PendingState })
 }
@@ -2152,11 +2250,13 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
 })
 
 # The Select column holds tick boxes, not text, so it is left out of copied data.
-# The Ping, WinRM and RDP columns are copied as Yes or No (empty when not checked).
+# The Ping, WinRM and RDP columns are copied as Yes or No (empty when not checked); hidden ones are left out.
 $DeviceGrid.Add_CopyingRowClipboardContent({
     param($source, $e)
     for ($i = $e.ClipboardRowContent.Count - 1; $i -ge 0; $i--) {
-        if ([object]::ReferenceEquals($e.ClipboardRowContent[$i].Column, $DeviceGrid.Columns[0])) {
+        $column = $e.ClipboardRowContent[$i].Column
+        if ([object]::ReferenceEquals($column, $DeviceGrid.Columns[0]) -or
+            $column.Visibility -ne [System.Windows.Visibility]::Visible) {
             $e.ClipboardRowContent.RemoveAt($i)
         }
     }
@@ -2195,10 +2295,10 @@ $Window.Add_Closed({
 $Window.Add_ContentRendered({ Update-ColumnWidths })
 
 # Test saved settings once the window is visible; results go to the header and log.
-$script:StartupTest = $false
+$script:TestMode = "Silent"
 $Window.Add_ContentRendered({
     if ($script:SavedConnection.Count -eq 3 -and -not $script:Worker) {
-        $script:StartupTest = $true
+        $script:TestMode = "Silent"
         Set-ConnectionStatus "Testing connection..." "#FBBF24"
         Start-Worker -Kind "ConnectionTest" -Code $script:ConnectionTestCode -Arguments @(Copy-Config)
     }

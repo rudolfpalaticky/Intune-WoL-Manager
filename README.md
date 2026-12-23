@@ -15,12 +15,12 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Compact layout that gives most of the window to the device table, with a resizable execution log below it
 - Large tick boxes, with ticked rows marked by a green bar and tint, and select all or clear in the table header
 - Wake selected devices, with confirmation
-- One **Check** button that tests ping, WinRM and RDP for the selected devices at the same time, shown as green or red dots in the device table
+- One **Check** button that tests ping, WinRM and RDP for the selected devices at the same time, shown as green or red dots in the device table. Each test can be switched on or off; only ping is on by default
 - One **Cancel** button for every running operation
 - Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
 - Network adapter selector for computers with several adapters, with the broadcast address calculated from the selected adapter
 - Settings and last inventory saved between restarts, with an unsaved-changes indicator on the **Settings** tab
-- Connection test on startup and when applying settings
+- Connection test on startup, when the connection values or the network adapter change, and on demand
 
 ## Requirements
 
@@ -79,6 +79,13 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection values are saved only if the connection test succeeds.
 
+**Apply settings** tests the connection only when the tenant ID, client ID, certificate thumbprint or network adapter differ from what was last applied. Other changes are saved without a test. To test at any time:
+
+| Button | Where | Result |
+|---|---|---|
+| **Test connection** | **Settings** tab, next to **Apply settings** | Tests the values currently entered and shows the result. Nothing is saved. |
+| **↻** | Next to the connection status, top right | Tests the values currently entered. The result appears in the connection status and the log. |
+
 **Apply settings** stays visible at the bottom of the **Settings** tab, whatever the scroll position. While something on the tab differs from what was last applied, **Unsaved changes** is shown next to the button and a dot is shown on the **Settings** tab header. If the connection test fails, the indicator stays, because the connection values were not saved.
 
 ## Usage
@@ -95,7 +102,9 @@ Ticked rows have a filled green tick box, a green bar on the left and a green ti
 
 ### Check (ping, WinRM and RDP)
 
-Tick devices and click **Check**. One click runs three tests for every ticked device, all at the same time. The results appear in the **Ping**, **WinRM** and **RDP** columns while the check runs, and in the log.
+Tick devices and click **Check**. One click runs every enabled test for every ticked device, all at the same time. The results appear in the **Ping**, **WinRM** and **RDP** columns while the check runs, and in the log.
+
+Choose the tests under **Device check** on the **Settings** tab and click **Apply settings**. Only **Ping** is enabled by default. A disabled test is not run and its column is not shown on the **Devices** tab. With no test enabled, the **Check** button is hidden.
 
 | Dot | Meaning |
 |---|---|
@@ -135,7 +144,7 @@ The search is asynchronous. It starts a quarter of a second after you stop typin
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied. The **Ping**, **WinRM** and **RDP** columns are copied as Yes or No.
+Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied. The **Ping**, **WinRM** and **RDP** columns are copied as Yes or No; columns of disabled tests are not copied.
 
 ## Magic packet methods
 
@@ -194,12 +203,12 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Tenant ID, client ID, certificate thumbprint, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, network adapter, execution log height |
+| `settings.json` | Tenant ID, client ID, certificate thumbprint, enabled device checks, batch size, SecureOn password (plain text), magic packet methods, **Windows only** option, network adapter, execution log height |
 | `inventory.json` | Last inventory, including user names and Ethernet MAC addresses |
 
 Wi-Fi options and a broadcast address saved by an earlier version are ignored. A saved inventory from an earlier version is shown without its Wi-Fi data and without devices that have no Ethernet MAC, and with dashes in the MAC addresses.
 
-Network and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods. The broadcast address is never saved; it follows the selected adapter, so it stays correct when you move to another network.
+Network, device check and inventory options are saved when you click **Apply settings** and when you close the app. On first start, the app uses the default methods. The broadcast address is never saved; it follows the selected adapter, so it stays correct when you move to another network.
 
 ## Troubleshooting
 
@@ -210,6 +219,7 @@ Network and inventory options are saved when you click **Apply settings** and wh
 | A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
 | **Unsaved changes** stays after **Apply settings** | The connection test failed, so the connection values were not saved. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
+| No **WinRM** or **RDP** column, or no **Check** button | Enable the test under **Device check** on the **Settings** tab and click **Apply settings**. |
 | Ping, WinRM or RDP dot is red for a device that is on | Name resolution, the wired IP in Intune, and the firewall on the device (ICMP echo, TCP 5985 or 5986, TCP 3389). Remote Desktop and WinRM must also be enabled on the device. |
 | Certificate upload is refused | The tenant policy **Restrict max certificate lifetime** allows a shorter validity. Generate a certificate with a shorter validity. |
 | Wrong broadcast address | Select the right **Network adapter**. Click **Refresh adapters** if it is not listed. |
