@@ -11,7 +11,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Device list with hostname, primary user (UPN), Ethernet MAC, wired IP, model, OS, OS version and last check-in
 - MAC addresses shown in standard notation with dashes (`AA-BB-CC-DD-EE-FF`)
 - Background search across all data columns that does not block typing, and sortable columns
-- Copy any cell, range of cells or the whole table to the clipboard
+- Copy any data cell, range of cells or the whole table to the clipboard
 - Compact layout that gives most of the window to the device table, with a resizable execution log below it
 - Large tick boxes, with ticked rows marked by a green bar and tint, and select all or clear in the table header
 - Wake selected devices, with confirmation
@@ -20,7 +20,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Built-in magic packet sent to the Ethernet MAC, with selectable destinations and ports, and no external tool
 - Network adapter selector for computers with several adapters, with the broadcast address calculated from the selected adapter
 - Settings and last inventory saved between restarts, with an unsaved-changes indicator on the **Settings** tab
-- Connection test on startup, when the connection values or the network adapter change, and on demand
+- Connection test on startup, when the Microsoft Graph authentication settings change, and on demand
 
 ## Requirements
 
@@ -59,7 +59,7 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 ### 3. Create the certificate
 
-1. Open the **Settings** tab and click **Generate certificate**. This creates a self-signed certificate, adds it automatically to the My certificate store of the current user (`CurrentUser\My`) and saves the public `.cer` file. Choose the options under **New certificate** first if you do not want the defaults.
+1. Open the **Settings** tab and click **Generate certificate**. This creates a self-signed certificate, adds it automatically to the My certificate store of the current user (`CurrentUser\My`) and saves the public `.cer` file. The options and the button are together in the **New certificate** box; choose the options first if you do not want the defaults. The thumbprint of the new certificate is filled in automatically. If the thumbprint field is empty when the app starts, it is filled in from the newest valid certificate the app generated earlier. In both cases click **Apply settings** to test and save it.
 
    | Option | Default | Other choices |
    |---|---|---|
@@ -79,12 +79,7 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 Enter the tenant ID, client ID and certificate thumbprint, then click **Apply settings**. The connection values are saved only if the connection test succeeds.
 
-**Apply settings** tests the connection only when the tenant ID, client ID, certificate thumbprint or network adapter differ from what was last applied. Other changes are saved without a test. To test at any time:
-
-| Button | Where | Result |
-|---|---|---|
-| **Test connection** | **Settings** tab, next to **Apply settings** | Tests the values currently entered and shows the result. Nothing is saved. |
-| **↻** | Next to the connection status, top right | Tests the values currently entered. The result appears in the connection status and the log. |
+**Apply settings** tests the connection only when the tenant ID, client ID, certificate thumbprint differ from what was last applied. Other changes, including the network adapter, are saved without a test. To test at any time, click **Test connection** next to **Apply settings**. It tests the values currently entered and shows the result; nothing is saved.
 
 **Apply settings** stays visible at the bottom of the **Settings** tab, whatever the scroll position. While something on the tab differs from what was last applied, **Unsaved changes** is shown next to the button and a dot is shown on the **Settings** tab header. If the connection test fails, the indicator stays, because the connection values were not saved.
 
@@ -144,7 +139,7 @@ The search is asynchronous. It starts a quarter of a second after you stop typin
 | Copy | Ctrl+C, or right-click > **Copy** |
 | Copy with column names | Right-click > **Copy with headers** |
 
-Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column is not copied. The **Ping**, **WinRM** and **RDP** columns are copied as Yes or No; columns of disabled tests are not copied.
+Several cells are copied as tab-separated text, so they paste into Excel as columns. The full value is copied even when the cell shows it shortened. The tick box column and the **Ping**, **WinRM** and **RDP** columns hold no data to copy, so they are always left out. When only cells of those columns are selected, **Copy** and **Copy with headers** are greyed out and Ctrl+C does nothing.
 
 ## Magic packet methods
 

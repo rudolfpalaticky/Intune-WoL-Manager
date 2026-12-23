@@ -527,33 +527,52 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock Text="Tenant ID" Foreground="#9CA3AF"/><TextBox x:Name="TenantBox" Margin="0,4,0,12"/>
             <TextBlock Text="Application (client) ID" Foreground="#9CA3AF"/><TextBox x:Name="ClientBox" Margin="0,4,0,12"/>
             <TextBlock Text="Certificate thumbprint" Foreground="#9CA3AF"/>
-            <DockPanel LastChildFill="True" Margin="0,4,0,12">
-              <Button x:Name="GenerateCertificateButton" Content="Generate certificate" DockPanel.Dock="Right" Margin="8,0,0,0" Background="#065F46"/>
-              <TextBox x:Name="ThumbBox"/>
-            </DockPanel>
-            <TextBlock Text="New certificate" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
-            <TextBlock Text="RSA key size" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <StackPanel Orientation="Horizontal">
-              <RadioButton x:Name="Key2048" GroupName="CertificateKey" Content="2048-bit (default)" IsChecked="True"/>
-              <RadioButton x:Name="Key3072" GroupName="CertificateKey" Content="3072-bit"/>
-              <RadioButton x:Name="Key4096" GroupName="CertificateKey" Content="4096-bit"/>
-            </StackPanel>
-            <TextBlock Text="Signature" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <StackPanel Orientation="Horizontal">
-              <RadioButton x:Name="Hash256" GroupName="CertificateHash" Content="SHA-256 (default)" IsChecked="True"/>
-              <RadioButton x:Name="Hash384" GroupName="CertificateHash" Content="SHA-384"/>
-              <RadioButton x:Name="Hash512" GroupName="CertificateHash" Content="SHA-512"/>
-            </StackPanel>
-            <TextBlock Text="Validity" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <StackPanel Orientation="Horizontal">
-              <TextBox x:Name="ValidityBox" Text="2" Width="70" Margin="0,0,10,0"/>
-              <RadioButton x:Name="ValidityYears" GroupName="CertificateValidity" Content="years" IsChecked="True"/>
-              <RadioButton x:Name="ValidityMonths" GroupName="CertificateValidity" Content="months"/>
-              <RadioButton x:Name="ValidityDays" GroupName="CertificateValidity" Content="days"/>
-            </StackPanel>
-            <TextBlock Text="Private key" Foreground="#9CA3AF" Margin="0,6,0,2"/>
-            <CheckBox x:Name="ExportableKeyBox" Content="Exportable private key"/>
-            <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My)." Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,6,0,10"/>
+            <TextBox x:Name="ThumbBox" Margin="0,4,0,12"/>
+            <!-- New certificate: options on the left, the button that uses them on the right -->
+            <Border Background="#172033" BorderBrush="#374151" BorderThickness="1" CornerRadius="6" Padding="14,10,14,12" Margin="0,2,0,10">
+              <StackPanel>
+                <TextBlock Text="New certificate" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" MinWidth="110"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Text="RSA key size" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                    <RadioButton x:Name="Key2048" GroupName="CertificateKey" Content="2048-bit (default)" IsChecked="True"/>
+                    <RadioButton x:Name="Key3072" GroupName="CertificateKey" Content="3072-bit"/>
+                    <RadioButton x:Name="Key4096" GroupName="CertificateKey" Content="4096-bit"/>
+                  </StackPanel>
+                  <TextBlock Grid.Row="1" Text="Signature" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                    <RadioButton x:Name="Hash256" GroupName="CertificateHash" Content="SHA-256 (default)" IsChecked="True"/>
+                    <RadioButton x:Name="Hash384" GroupName="CertificateHash" Content="SHA-384"/>
+                    <RadioButton x:Name="Hash512" GroupName="CertificateHash" Content="SHA-512"/>
+                  </StackPanel>
+                  <TextBlock Grid.Row="2" Text="Validity" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="5,3,0,3">
+                    <TextBox x:Name="ValidityBox" Text="2" Width="60" Margin="0,0,10,0"/>
+                    <RadioButton x:Name="ValidityYears" GroupName="CertificateValidity" Content="years" IsChecked="True"/>
+                    <RadioButton x:Name="ValidityMonths" GroupName="CertificateValidity" Content="months"/>
+                    <RadioButton x:Name="ValidityDays" GroupName="CertificateValidity" Content="days"/>
+                  </StackPanel>
+                  <TextBlock Grid.Row="3" Text="Private key" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                  <CheckBox x:Name="ExportableKeyBox" Grid.Row="3" Grid.Column="1" Content="Exportable" Margin="5,5,0,5" VerticalAlignment="Center"/>
+                  <Button x:Name="GenerateCertificateButton" Grid.Column="2" Grid.RowSpan="4" Content="Generate certificate"
+                          Margin="16,0,0,0" VerticalAlignment="Center" Background="#065F46"
+                          ToolTip="Create the certificate with these options and fill in its thumbprint"/>
+                </Grid>
+                <TextBlock Text="The certificate is added automatically to the My certificate store of the current user (CurrentUser\My), and its thumbprint is filled in above."
+                           Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
             <Separator Background="#475569" Margin="0,8,0,16"/>
             <TextBlock Text="Wake-on-LAN network" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
             <TextBlock Text="Network adapter" Foreground="#9CA3AF"/>
@@ -615,7 +634,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <StackPanel Orientation="Horizontal">
               <Button x:Name="SaveSettingsButton" Content="Apply settings" Margin="0" Background="#075985"/>
               <Button x:Name="TestConnectionButton" Content="Test connection" Margin="8,0,0,0"
-                      ToolTip="Test the connection with the values entered above, without saving them"/>
+                      ToolTip="Test the connection with the tenant ID, client ID and thumbprint entered above, without saving them"/>
               <TextBlock x:Name="PendingText" Text="● Unsaved changes. Click Apply settings to save them." Foreground="#FBBF24"
                          VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed"/>
             </StackPanel>
@@ -631,8 +650,6 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                  VerticalAlignment="Center" Margin="0,0,20,0"/>
       <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Fill="#FBBF24" Margin="0,0,8,0" VerticalAlignment="Center"/>
       <TextBlock x:Name="ConnectionText" Text="Not connected" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-      <Button x:Name="RetestButton" Content="&#x21BB;" Margin="8,0,0,0" Padding="7,1" FontSize="15" VerticalAlignment="Center"
-              ToolTip="Test the connection again"/>
     </StackPanel>
 
     <!-- Status footer -->
@@ -658,7 +675,7 @@ $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 # ============================== CONTROL REFERENCES ==============================
 
 $controlNames = @(
-    "ConnectionDot","ConnectionText","RetestButton","TestConnectionButton","CheckPing","CheckWinRM","CheckRDP",
+    "ConnectionDot","ConnectionText","TestConnectionButton","CheckPing","CheckWinRM","CheckRDP",
     "SearchBox","RefreshButton","DeviceCountText",
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","CheckButton","LogRow",
     "AdapterList","SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
@@ -802,6 +819,8 @@ $script:SavedConnection = [ordered]@{}
 
 $script:MethodNames = "SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0"
 $script:CheckNames = "CheckPing","CheckWinRM","CheckRDP"
+# subject of the certificates this app generates
+$script:CertificateSubject = "CN=Intune-WoL-Manager-GraphAuth"
 $script:MethodDefaults = @{}
 foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
 
@@ -953,8 +972,6 @@ $LogRow.Height = [System.Windows.GridLength]::new($script:LogHeight)
 # what the Settings tab showed when it was last applied (or loaded)
 $script:AppliedOptions = Get-OptionState
 $script:AppliedConnection = Get-ConnectionState
-# a change of the connection values or of the network adapter starts a connection test on Apply settings
-$script:AppliedAdapter = "$($AdapterList.SelectedItem.Id)"
 
 $DeviceGrid.ItemsSource = $script:Inventory
 
@@ -974,7 +991,6 @@ function Set-Busy {
     $CheckButton.IsEnabled = -not $Busy
     $SaveSettingsButton.IsEnabled = -not $Busy
     $TestConnectionButton.IsEnabled = -not $Busy
-    $RetestButton.IsEnabled = -not $Busy
     $BusyProgress.Visibility = if ($Busy) { "Visible" } else { "Collapsed" }
     $BusyProgress.IsIndeterminate = $Busy
     # one Cancel button for every operation
@@ -1018,6 +1034,11 @@ $script:SearchCode = {
     return ,$hits.ToArray()
 }
 
+$script:RowDefaults = [ordered]@{
+    RowId = 0
+    PingState = ""; PingInfo = "Not checked"; WinRMState = ""; WinRMInfo = "Not checked"; RDPState = ""; RDPInfo = "Not checked"
+}
+
 # Call after the inventory changes: numbers the rows and rebuilds the text that is searched.
 function Update-SearchIndex {
     $count = $script:Inventory.Count
@@ -1027,10 +1048,12 @@ function Update-SearchIndex {
     foreach ($item in $script:Inventory) {
         $texts[$row] = @(foreach ($name in $script:SearchColumns) { "$($item.$name)" }) -join "`n"
         $macs[$row] = "$($item.EthernetMAC)" -replace '-',''
-        $item | Add-Member -NotePropertyName RowId -NotePropertyValue $row -Force
-        # reachability is not kept between inventories
-        $item | Add-Member -Force -NotePropertyMembers @{
-            PingState = ""; PingInfo = "Not checked"; WinRMState = ""; WinRMInfo = "Not checked"; RDPState = ""; RDPInfo = "Not checked"
+        # RowId, and reachability, which is not kept between inventories
+        $properties = $item.PSObject.Properties
+        foreach ($name in $script:RowDefaults.Keys) {
+            $value = if ($name -eq "RowId") { $row } else { $script:RowDefaults[$name] }
+            if ($properties[$name]) { $item.$name = $value }
+            else { $properties.Add([System.Management.Automation.PSNoteProperty]::new($name, $value)) }
         }
         $row++
     }
@@ -1119,11 +1142,20 @@ $script:SearchPoll.Add_Tick({
 
 # Header checkbox: ticked when every row shown is ticked, a dash when only some devices are.
 function Update-SelectAllBox {
-    $shown = @($DeviceGrid.Items)
-    $ticked = @($shown | Where-Object { $_.Selected }).Count
-    $SelectAllBox.IsChecked = if ($shown.Count -gt 0 -and $ticked -eq $shown.Count) { $true }
-        elseif (@($script:Inventory | Where-Object { $_.Selected }).Count -gt 0) { $null }
-        else { $false }
+    $shown = 0
+    $ticked = 0
+    foreach ($item in $DeviceGrid.Items) {
+        $shown++
+        if ($item.Selected) { $ticked++ }
+    }
+    $state = $false
+    if ($shown -gt 0 -and $ticked -eq $shown) { $state = $true }
+    elseif ($ticked -gt 0) { $state = $null }
+    else {
+        # ticked devices hidden by the search filter still count
+        foreach ($item in $script:Inventory) { if ($item.Selected) { $state = $null; break } }
+    }
+    $SelectAllBox.IsChecked = $state
 }
 
 # Applies a sort to the grid and shows its direction in the column headers.
@@ -1168,7 +1200,10 @@ function Update-ColumnWidths {
         $width = (Measure-CellText ([string]$column.Header) -Weight ([System.Windows.FontWeights]::SemiBold)) + 36
         $font = if ($name -match 'MAC$|IP$') { "Consolas" } else { "Segoe UI" }
         $weight = if ($name -eq "DeviceName") { [System.Windows.FontWeights]::SemiBold } else { [System.Windows.FontWeights]::Normal }
-        $values = @($script:Inventory | ForEach-Object { [string]$_.$name } | Sort-Object -Unique)
+        # measuring every value is slow with a large inventory; the widest text is among the longest ones
+        $unique = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($item in $script:Inventory) { [void]$unique.Add([string]$item.$name) }
+        $values = @($unique | Sort-Object Length -Descending | Select-Object -First 25)
         foreach ($value in $values) {
             $width = [Math]::Max($width, (Measure-CellText $value -Font $font -Weight $weight) + 22)
         }
@@ -1181,11 +1216,20 @@ function Update-ColumnWidths {
     }
 }
 
+# Only the text columns hold data worth copying. The tick box column and the Ping, WinRM and RDP
+# dot columns are never copied, and Copy is unavailable when nothing else is selected.
+function Test-CopyableSelection {
+    foreach ($cell in $DeviceGrid.SelectedCells) {
+        if ($cell.Column -is [System.Windows.Controls.DataGridTextColumn]) { return $true }
+    }
+    return $false
+}
+
 # Copies the selected cells as tab-separated text (pastes into Excel as columns).
 function Copy-GridCells {
     param([switch]$WithHeaders)
 
-    if ($DeviceGrid.SelectedCells.Count -eq 0) { return }
+    if (-not (Test-CopyableSelection)) { return }
     try {
         $DeviceGrid.ClipboardCopyMode = if ($WithHeaders) { "IncludeHeader" } else { "ExcludeHeader" }
         [System.Windows.Input.ApplicationCommands]::Copy.Execute($null, $DeviceGrid)
@@ -1206,7 +1250,7 @@ function Copy-GridCells {
 }
 
 function Get-SelectedDevices {
-    return @($script:Inventory | Where-Object { $_.Selected -and $_.EthernetMAC })
+    return @(foreach ($item in $script:Inventory) { if ($item.Selected -and $item.EthernetMAC) { $item } })
 }
 
 # ============================== INVENTORY CACHE ==============================
@@ -1236,8 +1280,15 @@ function Import-InventoryCache {
         # never show devices that belong to another tenant
         if ($cache.TenantId -ne $script:Config.TenantId) { return }
 
-        foreach ($item in @($cache.Devices | Where-Object { $_.EthernetMAC })) {
-            $item | Add-Member -NotePropertyName Selected -NotePropertyValue $false -Force
+        foreach ($item in @($cache.Devices)) {
+            if (-not $item -or -not $item.EthernetMAC) { continue }
+            $properties = $item.PSObject.Properties
+            # a column missing from an older cache is shown empty
+            foreach ($name in $script:SearchColumns) {
+                if (-not $properties[$name]) { $properties.Add([System.Management.Automation.PSNoteProperty]::new($name, "")) }
+            }
+            if ($properties["Selected"]) { $item.Selected = $false }
+            else { $properties.Add([System.Management.Automation.PSNoteProperty]::new("Selected", $false)) }
             # inventories saved by earlier versions hold MAC addresses without dashes
             $item.EthernetMAC = Format-MacAddress "$($item.EthernetMAC)"
             $item.PrimaryUser = "$($item.PrimaryUser)" -replace '[^;<>]*<([^<>]*)>', '$1'
@@ -1308,12 +1359,20 @@ $script:WorkerTimer.Add_Tick({
 
         if ($script:WorkerKind -eq "Inventory") {
             $sort = @($DeviceGrid.Items.SortDescriptions)
-            $script:Inventory.Clear()
-            foreach ($item in $output) {
-                if ($item -and $item.PSObject.Properties["DeviceName"]) {
-                    $item | Add-Member -NotePropertyName Selected -NotePropertyValue $false -Force
-                    $script:Inventory.Add($item)
+            # one table refresh at the end instead of one per device
+            $defer = $null
+            try { $defer = $DeviceGrid.Items.DeferRefresh() } catch {}
+            try {
+                $script:Inventory.Clear()
+                foreach ($item in $output) {
+                    if ($item -and $item.PSObject.Properties["DeviceName"]) {
+                        $item.PSObject.Properties.Add([System.Management.Automation.PSNoteProperty]::new("Selected", $false))
+                        $script:Inventory.Add($item)
+                    }
                 }
+            }
+            finally {
+                if ($defer) { $defer.Dispose() }
             }
             Update-DeviceCount
             Update-SearchIndex
@@ -1323,11 +1382,17 @@ $script:WorkerTimer.Add_Tick({
             if ($script:Inventory.Count -gt 0) { Save-InventoryCache }
         }
         elseif ($script:WorkerKind -eq "Wake") {
+            $processed = 0
             foreach ($item in $output) {
                 if ($item -and $item.PSObject.Properties["PacketStatus"]) {
+                    $processed++
                     Add-Log "$($item.DeviceName): $($item.PacketStatus) $($item.ErrorMessage)"
                 }
             }
+            if ($processed -lt $script:WakeTotal) {
+                Add-Log "Wake cancelled: $processed of $($script:WakeTotal) devices processed." "WARN"
+            }
+            else { Add-Log "Wake finished: $processed devices processed." "SUCCESS" }
         }
 
         elseif ($script:WorkerKind -eq "Check") {
@@ -1335,7 +1400,7 @@ $script:WorkerTimer.Add_Tick({
             $reachable = @($script:CheckKinds | ForEach-Object { "$_ $($script:CheckCounts[$_])" }) -join ", "
             $summary = "Check: $($script:CheckDone) of $($script:CheckTotal) devices checked. Reachable: $reachable."
             if ($script:CheckDone -lt $script:CheckTotal) {
-                Add-Log "$summary Cancelled before $($script:CheckTotal - $script:CheckDone) devices were fully checked." "WARN"
+                Add-Log "$summary Cancelled before $($script:CheckTotal - $script:CheckDone) devices were checked." "WARN"
             }
             else { Add-Log $summary "SUCCESS" }
         }
@@ -1435,7 +1500,7 @@ $script:InventoryWorkerCode = {
         $uri = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$select=id,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime"
         $devices = @(Get-AllPages $uri)
         if ($cfg.WindowsOnly) {
-            $devices = @($devices | Where-Object operatingSystem -eq "Windows")
+            $devices = @($devices | Where-Object { $_.operatingSystem -eq "Windows" })
         }
 
         $all = [System.Collections.Generic.List[object]]::new()
@@ -1444,7 +1509,7 @@ $script:InventoryWorkerCode = {
         $batchSize = [Math]::Min(10, [Math]::Max(1, [int]$cfg.DevicesPerBatch))
 
         for ($offset = 0; $offset -lt $devices.Count; $offset += $batchSize) {
-            $chunk = @($devices | Select-Object -Skip $offset -First $batchSize)
+            $chunk = @($devices[$offset..([Math]::Min($offset + $batchSize, $devices.Count) - 1)])
             $reqs = [System.Collections.Generic.List[object]]::new()
             $map = @{}
 
@@ -1631,6 +1696,8 @@ $script:WakeWorkerCode = {
     $results = [System.Collections.Generic.List[object]]::new()
 
     foreach ($d in $devices) {
+        # after a cancel the remaining devices are not touched
+        if ($cancel.Requested) { break }
         $errorMessage = ""
         $sent = 0
         $rejected = 0
@@ -1681,8 +1748,8 @@ $script:WakeWorkerCode = {
                     }
                 }
             }
-            # short pause between devices, so large runs can still be cancelled
-            Start-Sleep -Milliseconds 100
+            # short pause between devices, so a large run does not flood the network
+            Start-Sleep -Milliseconds 20
 
             $packetStatus = if ($cancel.Requested) { "Cancelled after $sent packets" }
                 elseif ($macList.Count -eq 0) { "Skipped: no Ethernet MAC" }
@@ -1740,82 +1807,77 @@ $script:CheckWorkerCode = {
                 if ($kind -eq "Ping") { @{ Target = $target; Port = 0 } }
                 else { foreach ($port in $ports[$kind]) { @{ Target = $target; Port = $port } } }
             })
-            @{ Kind = $kind; Candidates = $candidates; Next = 0; Done = $false; Detail = "" }
+            @{ Kind = $kind; Candidates = $candidates; Done = $false; Detail = "" }
         })
         @{ Device = $d; Tracks = $tracks; Tried = "$($targets -join ', ')" }
     })
 
+    # Devices are checked in groups of 40. Within a group every test, address and port is tried
+    # at the same time, so a group never takes longer than one timeout. Cancel stops between groups.
     for ($offset = 0; $offset -lt $entries.Count -and -not $cancel.Requested; $offset += 40) {
-        $chunk = @($entries | Select-Object -Skip $offset -First 40)
-        $tracks = @(foreach ($entry in $chunk) { foreach ($track in $entry.Tracks) { $track } })
+        $chunk = @($entries[$offset..([Math]::Min($offset + 40, $entries.Count) - 1)])
 
-        # one attempt per test and round; all tests of all devices in the chunk run at the same time
-        while (-not $cancel.Requested) {
-            $active = @($tracks | Where-Object { -not $_.Done -and $_.Next -lt $_.Candidates.Count })
-            if ($active.Count -eq 0) { break }
-
-            $jobs = @(foreach ($track in $active) {
-                $candidate = $track.Candidates[$track.Next]
-                $track.Next++
-                $job = @{ Track = $track; Candidate = $candidate; Task = $null; Client = $null }
-                try {
-                    if ($track.Kind -eq "Ping") {
-                        $job.Client = [System.Net.NetworkInformation.Ping]::new()
-                        $job.Task = $job.Client.SendPingAsync([string]$candidate.Target, [int]$timeout)
+        $jobs = @(foreach ($entry in $chunk) {
+            foreach ($track in $entry.Tracks) {
+                foreach ($candidate in $track.Candidates) {
+                    $job = @{ Track = $track; Candidate = $candidate; Task = $null; Client = $null }
+                    try {
+                        if ($track.Kind -eq "Ping") {
+                            $job.Client = [System.Net.NetworkInformation.Ping]::new()
+                            $job.Task = $job.Client.SendPingAsync([string]$candidate.Target, [int]$timeout)
+                        }
+                        else {
+                            $job.Client = [System.Net.Sockets.TcpClient]::new()
+                            $job.Task = $job.Client.ConnectAsync([string]$candidate.Target, [int]$candidate.Port)
+                        }
                     }
-                    else {
-                        $job.Client = [System.Net.Sockets.TcpClient]::new()
-                        $job.Task = $job.Client.ConnectAsync([string]$candidate.Target, [int]$candidate.Port)
-                    }
+                    catch {}
+                    $job
                 }
-                catch {}
-                $job
-            })
-
-            $tasks = [System.Threading.Tasks.Task[]]@($jobs | Where-Object { $_.Task } | ForEach-Object { $_.Task })
-            if ($tasks.Count -gt 0) {
-                # failed attempts (unknown name, refused connection) end up here; they are read per task below
-                try { [void][System.Threading.Tasks.Task]::WaitAll($tasks, $timeout + 500) } catch {}
             }
+        })
 
-            foreach ($job in $jobs) {
-                try {
-                    if ($job.Task -and $job.Task.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
-                        if ($job.Track.Kind -eq "Ping") {
-                            $reply = $job.Task.Result
-                            if ($reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {
-                                $job.Track.Done = $true
-                                $job.Track.Detail = "reply from $($reply.Address) in $($reply.RoundtripTime) ms"
-                            }
-                        }
-                        elseif ($job.Client.Connected) {
+        $tasks = [System.Threading.Tasks.Task[]]@(foreach ($job in $jobs) { if ($job.Task) { $job.Task } })
+        if ($tasks.Count -gt 0) {
+            # failed attempts (unknown name, refused connection) end up here; they are read per task below
+            try { [void][System.Threading.Tasks.Task]::WaitAll($tasks, $timeout + 500) } catch {}
+        }
+
+        # jobs are in order of preference (hostname first), so the first success of a test is the one reported
+        foreach ($job in $jobs) {
+            try {
+                if (-not $job.Track.Done -and $job.Task -and
+                    $job.Task.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
+                    if ($job.Track.Kind -eq "Ping") {
+                        $reply = $job.Task.Result
+                        if ($reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {
                             $job.Track.Done = $true
-                            $job.Track.Detail = "port $($job.Candidate.Port) open on $($job.Candidate.Target)"
+                            $job.Track.Detail = "reply from $($reply.Address) in $($reply.RoundtripTime) ms"
                         }
                     }
+                    elseif ($job.Client.Connected) {
+                        $job.Track.Done = $true
+                        $job.Track.Detail = "port $($job.Candidate.Port) open on $($job.Candidate.Target)"
+                    }
                 }
-                catch {}
-                finally {
-                    if ($job.Client) { try { $job.Client.Dispose() } catch {} }
-                }
+            }
+            catch {}
+            finally {
+                if ($job.Client) { try { $job.Client.Dispose() } catch {} }
             }
         }
 
         foreach ($entry in $chunk) {
-            # after a cancel, tests that were not fully tried are left as they were
             $results = @{}
             foreach ($track in $entry.Tracks) {
-                if ($track.Done) { $results[$track.Kind] = @{ Reachable = $true; Detail = $track.Detail } }
-                elseif ($track.Next -ge $track.Candidates.Count) {
-                    $results[$track.Kind] = @{ Reachable = $false; Detail = "$($failed[$track.Kind]) (tried $($entry.Tried))" }
-                }
+                $results[$track.Kind] = if ($track.Done) { @{ Reachable = $true; Detail = $track.Detail } }
+                    else { @{ Reachable = $false; Detail = "$($failed[$track.Kind]) (tried $($entry.Tried))" } }
             }
-            if ($results.Count -eq 0) { continue }
             $queue.Enqueue([PSCustomObject]@{
                 RowId = $entry.Device.RowId
                 DeviceName = $entry.Device.DeviceName
                 Results = $results
-                Complete = ($results.Count -eq $entry.Tracks.Count)
+                Complete = $true
             })
         }
     }
@@ -1826,6 +1888,7 @@ $script:CheckTotal = 0
 $script:CheckDone = 0
 $script:CheckCounts = @{ Ping = 0; WinRM = 0; RDP = 0 }
 $script:CancelRequested = $false
+$script:WakeTotal = 0
 
 # Shows the results that have arrived so far as dots in the Ping, WinRM and RDP columns.
 function Receive-CheckResults {
@@ -1927,7 +1990,7 @@ $GenerateCertificateButton.Add_Click({
         $exportPolicy = if ($exportable) { "Exportable" } else { "NonExportable" }
         $keyText = if ($exportable) { "exportable" } else { "non-exportable" }
 
-        $subject = "CN=Intune-WoL-Manager-GraphAuth"
+        $subject = $script:CertificateSubject
         $certificate = New-SelfSignedCertificate `
             -Subject $subject `
             -CertStoreLocation "Cert:\CurrentUser\My" `
@@ -1941,8 +2004,8 @@ $GenerateCertificateButton.Add_Click({
             -FriendlyName "Intune WoL Manager - Microsoft Graph app authentication"
 
         [System.IO.File]::WriteAllBytes($dialog.FileName, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+        # the new thumbprint is used after Apply settings, once the certificate is uploaded
         $ThumbBox.Text = $certificate.Thumbprint
-        $script:Config.CertificateThumbprint = $certificate.Thumbprint
         Add-Log "Created RSA $keyLength / $hash certificate ($keyText private key, valid until $validUntil) $($certificate.Thumbprint); public certificate exported to $($dialog.FileName)."
 
         [System.Windows.MessageBox]::Show(
@@ -1961,7 +2024,7 @@ $GenerateCertificateButton.Add_Click({
 # Tests the connection with the values in the Settings fields.
 #   Apply  - started by Apply settings: the connection values are saved if the test succeeds
 #   Manual - started by Test connection: the result is shown, nothing is saved
-#   Silent - startup and the refresh button in the header: result in the header and the log only
+#   Silent - startup: result in the header and the log only
 function Start-ConnectionTest {
     param([ValidateSet("Apply","Manual","Silent")][string]$Mode)
 
@@ -1992,14 +2055,13 @@ function Start-ConnectionTest {
 }
 
 # Apply settings saves the options. The connection is tested only when the tenant ID, client ID,
-# certificate thumbprint or network adapter differ from what was last applied.
+# certificate thumbprint differ from what was last applied. Other settings never start a test.
 $SaveSettingsButton.Add_Click({
     try {
         if (-not (Test-SecureOn $SecureOnBox.Text.Trim())) { throw "SecureOn password must be 8 or 12 hex digits, or empty." }
         if (-not ($BatchBox.Text.Trim() -as [int])) { throw "Devices per Graph batch must be a number from 1 to 10." }
 
         $connectionChanged = (Get-ConnectionState) -ne $script:AppliedConnection
-        $adapterChanged = "$($AdapterList.SelectedItem.Id)" -ne $script:AppliedAdapter
 
         $script:Config.AdapterId = "$($AdapterList.SelectedItem.Id)"
         $script:Config.SecureOn = $SecureOnBox.Text.Trim()
@@ -2009,23 +2071,20 @@ $SaveSettingsButton.Add_Click({
         foreach ($name in $script:CheckNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
         Save-Settings
         $script:AppliedOptions = Get-OptionState
-        $script:AppliedAdapter = $script:Config.AdapterId
         Update-CheckColumns
         Update-PendingState
         Add-Log "Settings applied. Network, check and inventory options saved."
 
-        if (-not ($connectionChanged -or $adapterChanged)) {
-            Add-Log "Connection values and network adapter are unchanged, so the connection was not tested."
+        if (-not $connectionChanged) {
+            Add-Log "Microsoft Graph authentication settings are unchanged, so the connection was not tested."
             return
         }
 
-        if ($connectionChanged) {
-            $script:Config.TenantId = $TenantBox.Text.Trim()
-            $script:Config.ClientId = $ClientBox.Text.Trim()
-            $script:Config.CertificateThumbprint = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
-            $ThumbBox.Text = $script:Config.CertificateThumbprint
-            Update-PendingState
-        }
+        $script:Config.TenantId = $TenantBox.Text.Trim()
+        $script:Config.ClientId = $ClientBox.Text.Trim()
+        $script:Config.CertificateThumbprint = ($ThumbBox.Text -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
+        $ThumbBox.Text = $script:Config.CertificateThumbprint
+        Update-PendingState
         Set-ConnectionStatus "Not verified" "#FBBF24"
         Start-ConnectionTest -Mode Apply
     }
@@ -2037,19 +2096,6 @@ $SaveSettingsButton.Add_Click({
 $TestConnectionButton.Add_Click({
     try { Start-ConnectionTest -Mode Manual }
     catch { [System.Windows.MessageBox]::Show($_.Exception.Message,"Connection test") | Out-Null }
-})
-
-# refresh button next to the connection status
-$RetestButton.Add_Click({
-    try { Start-ConnectionTest -Mode Silent }
-    catch {
-        Set-ConnectionStatus "Not verified" "#FBBF24"
-        Add-Log "Connection test not started: $($_.Exception.Message)" "ERROR"
-    }
-})
-
-$SettingsWindowsOnly.Add_Click({
-    $script:Config.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
 })
 
 function Read-MethodOptions {
@@ -2123,6 +2169,7 @@ function Invoke-WakeSelection {
         }
     }
     $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
+    $script:WakeTotal = @($Devices).Count
     Start-Worker -Kind "Wake" -Code $script:WakeWorkerCode -Arguments @($cfg,@($Devices),$script:CancelState)
     $CancelButton.IsEnabled = $true
 }
@@ -2164,7 +2211,7 @@ $AdapterList.Add_PreviewMouseWheel({
     $AdapterList.Parent.RaiseEvent($wheel)
 })
 
-# One Cancel button for every operation. Wake and the checks stop at the next device;
+# One Cancel button for every operation. Wake stops at the next device and a check after the current group of devices;
 # an inventory refresh or connection test is stopped where it is.
 $CancelButton.Add_Click({
     if (-not $script:Worker) { return }
@@ -2249,17 +2296,21 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
     }
 })
 
-# The Select column holds tick boxes, not text, so it is left out of copied data.
-# The Ping, WinRM and RDP columns are copied as Yes or No (empty when not checked); hidden ones are left out.
+# The tick box column and the Ping, WinRM and RDP dot columns are left out of copied data.
 $DeviceGrid.Add_CopyingRowClipboardContent({
     param($source, $e)
     for ($i = $e.ClipboardRowContent.Count - 1; $i -ge 0; $i--) {
-        $column = $e.ClipboardRowContent[$i].Column
-        if ([object]::ReferenceEquals($column, $DeviceGrid.Columns[0]) -or
-            $column.Visibility -ne [System.Windows.Visibility]::Visible) {
+        if ($e.ClipboardRowContent[$i].Column -isnot [System.Windows.Controls.DataGridTextColumn]) {
             $e.ClipboardRowContent.RemoveAt($i)
         }
     }
+})
+
+# Copy and Copy with headers are greyed out when the selection holds no data cell.
+$DeviceGrid.Add_ContextMenuOpening({
+    $copyable = Test-CopyableSelection
+    $CopyCellsMenu.IsEnabled = $copyable
+    $CopyWithHeadersMenu.IsEnabled = $copyable
 })
 
 $CopyCellsMenu.Add_Click({ Copy-GridCells })
@@ -2270,6 +2321,21 @@ $CopyWithHeadersMenu.Add_Click({ Copy-GridCells -WithHeaders })
 
 Add-Log "Application started."
 if ($script:SettingsLoadMessage) { Add-Log $script:SettingsLoadMessage }
+
+# No thumbprint yet: fill in the newest valid certificate this app generated earlier, if there is one.
+# It is only filled in; Apply settings tests and saves it.
+if (-not $ThumbBox.Text.Trim() -or $ThumbBox.Text -match '^YOUR-') {
+    try {
+        $found = Get-ChildItem Cert:\CurrentUser\My |
+            Where-Object { $_.Subject -eq $script:CertificateSubject -and $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) } |
+            Sort-Object NotBefore -Descending | Select-Object -First 1
+        if ($found) {
+            $ThumbBox.Text = $found.Thumbprint
+            Add-Log "Certificate thumbprint filled in from the certificate store ($($found.Thumbprint), valid until $($found.NotAfter.ToString('yyyy-MM-dd'))). Click Apply settings to use it."
+        }
+    }
+    catch {}
+}
 if ($script:DetectionMessage) { Add-Log $script:DetectionMessage }
 Import-InventoryCache
 Set-GridSort
