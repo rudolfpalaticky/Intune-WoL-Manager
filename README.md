@@ -10,8 +10,10 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 
 - Certificate-based (app-only) sign-in to Microsoft Graph
 - Device list from Intune
+- Last logged-on user and logon time, as recorded by Intune
 - Wake selected devices with a built-in magic packet
 - **Check** button that tests ping, WinRM and RDP for the selected devices
+- Selectable columns on the Home page
 - Settings and last inventory saved between restarts
 
 ## Requirements
@@ -34,8 +36,8 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 
 | Permission | Used for |
 |---|---|
-| `DeviceManagementManagedDevices.Read.All` | Devices, MAC and IP addresses |
-| `User.Read.All` | Primary user |
+| `DeviceManagementManagedDevices.Read.All` | Devices, MAC and IP addresses, last logon |
+| `User.Read.All` | Primary user and last logged-on user |
 
 4. Click **Grant admin consent**.
 
@@ -85,7 +87,11 @@ Tick devices and click **Check**. Green is reachable, red is not reachable.
 | **WinRM** | TCP port 5985 or 5986 | Off |
 | **RDP** | TCP port 3389 | Off |
 
-Enable or disable the tests under **Home page** > **Device check** in **Settings** (gear button).
+Enable or disable the tests under **Home page** > **Columns and device check** in **Settings** (gear button).
+
+### Columns
+
+Choose the columns under **Home page** > **Columns and device check** in **Settings**. **Hostname** is always shown. **OS**, **OS version** and **Last check-in** are off by default.
 
 ## Magic packet methods
 
@@ -94,7 +100,7 @@ Packets are sent to the Ethernet MAC address of the device, one for every enable
 | Item | Enabled by default | Optional |
 |---|---|---|
 | Destination | Subnet broadcast address | `255.255.255.255`, unicast to the wired IP |
-| UDP port | 9 | 7, 0 |
+| UDP port | 9 | 7, 0, one custom port (1 to 65535) |
 | Payload | Standard (102 bytes) | SecureOn, added when a password is set |
 
 **Unicast to the wired IP** uses the IP address reported in Intune, which may be out of date or incorrect.
@@ -116,7 +122,8 @@ The adapter is chosen automatically. Windows chooses the route for the packets, 
 |---|---|---|
 | Devices per Graph batch | 10 (maximum) | Lower it only if Graph throttles the requests (HTTP 429) |
 | Limit inventory to Windows devices | On | |
-| Refresh inventory automatically after startup | Off | Runs after the saved connection is verified |
+| Check the connection automatically after startup | Off | Tests the saved connection |
+| Refresh inventory automatically after startup | Off | Runs after the connection check, or directly if the check is off |
 
 ## Settings and data
 
@@ -136,7 +143,7 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 | A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
 | **Authenticate** stays active after clicking it | The connection test failed. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
-| No **WinRM** or **RDP** column, or no **Check** button | Enable the test under **Device check**. |
+| No **WinRM** or **RDP** column, or no **Check** button | Enable the test under **Columns and device check**. |
 | Dot is red for a device that is on | Name resolution, the wired IP in Intune and the firewall on the device. |
 | Certificate upload is refused | The tenant policy allows a shorter validity. Generate a certificate with a shorter validity. |
 | Wrong broadcast address or network | Check which adapters are connected, for example disconnect a VPN, then wake again. |
@@ -146,6 +153,7 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 - Uses the Microsoft Graph `beta` endpoint, which can change without notice.
 - Intune provides at most one Ethernet MAC per device here, so docks, USB adapters and second network ports may be missing.
 - **Wired IP** is what Intune last recorded. It can be empty or out of date.
+- **Last logged-on user** is what Intune last recorded, not who is signed in now.
 - Waking over Ethernet only is supported; other connection types are not.
 
 ## Security

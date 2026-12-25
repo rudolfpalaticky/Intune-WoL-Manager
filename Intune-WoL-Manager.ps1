@@ -38,6 +38,7 @@ $script:Config = [ordered]@{
     BroadcastAddress        = ""
 
     WindowsOnly             = $true
+    TestOnStartup           = $false
     RefreshOnStartup        = $false
     DevicesPerBatch         = 10       # 2 requests/device; Graph max is 20
     SecureOn                = ""       # optional SecureOn password, 8 or 12 hex digits
@@ -50,11 +51,24 @@ $script:Config = [ordered]@{
     SendPort9               = $true
     SendPort7               = $false
     SendPort0               = $false
+    SendPortCustom          = $false
+    CustomPort              = ""       # 1 to 65535, used when SendPortCustom is enabled
 
     # Tests run by the Check button. Disabled tests are not shown on the Home page.
     CheckPing               = $true
     CheckWinRM              = $false
     CheckRDP                = $false
+
+    # Columns on the Home page. Hostname is always shown.
+    ShowPrimaryUser         = $true
+    ShowLastUser            = $true
+    ShowLastLogon           = $true
+    ShowEthernetMAC         = $true
+    ShowWiredIP             = $true
+    ShowModel               = $true
+    ShowOS                  = $false
+    ShowOSVersion           = $false
+    ShowLastCheckIn         = $false
 }
 
 # ============================== PRE-FLIGHT ==============================
@@ -310,7 +324,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Padding" Value="8,10"/>
       <Setter Property="BorderBrush" Value="#38BDF8"/>
-      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Cursor" Value="Arrow"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="DataGridColumnHeader">
@@ -363,11 +377,12 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="Foreground" Value="#E5E7EB"/>
       <Setter Property="Margin" Value="5"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style TargetType="ListBoxItem">
       <Setter Property="Padding" Value="9,6"/>
       <Setter Property="Foreground" Value="#E5E7EB"/>
-      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Cursor" Value="Arrow"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
@@ -393,14 +408,17 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
       <Setter Property="Foreground" Value="#E5E7EB"/>
       <Setter Property="Margin" Value="5,5,16,5"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style TargetType="TabItem">
+      <!-- TabItems are the Home and Settings navigation buttons. -->
+      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#CBD5E1"/>
       <Setter Property="Background" Value="#273449"/>
       <Setter Property="Padding" Value="11,7"/>
       <Setter Property="BorderBrush" Value="#475569"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Cursor" Value="Arrow"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">
@@ -410,7 +428,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                     CornerRadius="6" Margin="0,0,6,6" MinWidth="42" Padding="{TemplateBinding Padding}">
               <ContentPresenter x:Name="TabContent" ContentSource="Header"
                                 HorizontalAlignment="Center" VerticalAlignment="Center"
-                                RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                                RecognizesAccessKey="True" Cursor="Hand"
+                                TextElement.Foreground="{TemplateBinding Foreground}"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
@@ -541,6 +560,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               </DataGridTemplateColumn>
               <DataGridTextColumn Header="Hostname" Binding="{Binding DeviceName}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellHost}"/>
               <DataGridTextColumn Header="Primary user" Binding="{Binding PrimaryUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
+              <DataGridTextColumn Header="Last logged-on user" Binding="{Binding LastUser}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellUser}"/>
+              <DataGridTextColumn Header="Last logon" Binding="{Binding LastLogon}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <DataGridTextColumn Header="Ethernet MAC" Binding="{Binding EthernetMAC}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMac}"/>
               <DataGridTextColumn Header="Wired IP" Binding="{Binding WiredIP}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellIp}"/>
               <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
@@ -689,9 +710,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
                        Text="How many devices are read from Microsoft Graph in one batch request during Refresh inventory. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429)."/>
             <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
+            <CheckBox x:Name="TestOnStartupBox" Content="Check the connection automatically after startup"/>
             <CheckBox x:Name="RefreshOnStartupBox" Content="Refresh inventory automatically after startup"/>
                 <DockPanel Margin="0,14,0,0">
-                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}" ToolTip="Restore 10 devices per batch, Windows devices only and no refresh at startup"/>
+                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}" ToolTip="Restore 10 devices per batch, Windows devices only, no connection check at startup and no refresh at startup"/>
                 </DockPanel>
               </StackPanel>
             </Border>
@@ -708,11 +730,15 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <CheckBox x:Name="SendLimitedBroadcast" Content="Limited broadcast (255.255.255.255)"/>
             <CheckBox x:Name="SendUnicastWired" Content="Unicast to the wired IP"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="26,0,0,4"
-                       Text="Uses the wired IP address reported in Intune. It may be out of date or incorrect, for example after a new DHCP lease or a move to another network."/>
+                       Text="Uses the wired IP address reported in Intune. It may be out of date or incorrect."/>
             <TextBlock Text="UDP ports" Foreground="#9CA3AF" Margin="0,6,0,2"/>
             <CheckBox x:Name="SendPort9" Content="Port 9 (default): Discard protocol, the usual Wake-on-LAN port"/>
             <CheckBox x:Name="SendPort7" Content="Port 7: Echo protocol, used by some tools and firewall or relay rules"/>
             <CheckBox x:Name="SendPort0" Content="Port 0: reserved port, rarely needed and may be refused by the system"/>
+            <StackPanel Orientation="Horizontal">
+              <CheckBox x:Name="SendPortCustom" Content="Custom port (1 to 65535):" VerticalAlignment="Center"/>
+              <TextBox x:Name="CustomPortBox" Width="80" MaxLength="5" Margin="8,2,0,2" VerticalAlignment="Center"/>
+            </StackPanel>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="5,2,0,0"
                        Text="The network adapter looks for the magic pattern, not the port. The port matters mainly for firewalls and routers on the way, so change it only if yours expect another one."/>
             <TextBlock Text="SecureOn password" Foreground="#9CA3AF" Margin="0,10,0,2"/>
@@ -721,7 +747,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0"
                        Text="SecureOn is an optional Wake-on-LAN password that some network adapters support. If it is set on a device (BIOS/UEFI or adapter settings), that device wakes only when the packet carries the same value. Leave empty if your devices do not use it. Format: AA-BB-CC-DD-EE-FF or 8 hex digits. It is stored and sent unencrypted."/>
                 <DockPanel Margin="0,14,0,0">
-                  <Button x:Name="ResetMethodsButton" Style="{StaticResource ResetButton}" ToolTip="Restore subnet broadcast, UDP port 9 and an empty SecureOn password"/>
+                  <Button x:Name="ResetMethodsButton" Style="{StaticResource ResetButton}" ToolTip="Restore subnet broadcast, UDP port 9, no custom port and an empty SecureOn password"/>
                 </DockPanel>
               </StackPanel>
             </Border>
@@ -731,16 +757,28 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 <DockPanel Margin="0,0,0,6">
                   <TextBlock x:Name="PendingCheckText" DockPanel.Dock="Right" Foreground="#FBBF24" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="460"
                              VerticalAlignment="Center" Visibility="Collapsed"/>
-                  <TextBlock Text="Device check" Style="{StaticResource BoxTitle}"/>
+                  <TextBlock Text="Columns and device check" Style="{StaticResource BoxTitle}"/>
                 </DockPanel>
-            <TextBlock Text="Tests run by the Check button on the Home page" Foreground="#9CA3AF" Margin="0,0,0,2"/>
-            <CheckBox x:Name="CheckPing" Content="Ping (ICMP echo)" IsChecked="True"/>
-            <CheckBox x:Name="CheckWinRM" Content="WinRM (TCP port 5985 or 5986)"/>
-            <CheckBox x:Name="CheckRDP" Content="RDP (TCP port 3389)"/>
+            <TextBlock Text="Columns shown on the Home page. Hostname is always shown." Foreground="#9CA3AF" Margin="0,0,0,2"/>
+            <WrapPanel>
+              <CheckBox x:Name="ShowPrimaryUser" Content="Primary user" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowLastUser" Content="Last logged-on user" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowLastLogon" Content="Last logon" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowEthernetMAC" Content="Ethernet MAC" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowWiredIP" Content="Wired IP" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowModel" Content="Model" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowOS" Content="OS" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowOSVersion" Content="OS version" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowLastCheckIn" Content="Last check-in" MinWidth="180" Margin="0,2,12,2"/>
+            </WrapPanel>
+            <TextBlock Text="Tests run by the Check button on the Home page" Foreground="#9CA3AF" Margin="0,12,0,2"/>
+            <CheckBox x:Name="CheckPing" Content="Ping (ICMP echo)" Margin="0,2,12,2" IsChecked="True"/>
+            <CheckBox x:Name="CheckWinRM" Content="WinRM (TCP port 5985 or 5986)" Margin="0,2,12,2"/>
+            <CheckBox x:Name="CheckRDP" Content="RDP (TCP port 3389)" Margin="0,2,12,2"/>
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,4,0,0"
-                       Text="Only the enabled tests are run, and only they have a column on the Home page. With no test enabled, the Check button is hidden."/>
+                       Text="Only the tests you enable here are run and shown as columns on the Home page."/>
                 <DockPanel Margin="0,14,0,0">
-                  <Button x:Name="ResetChecksButton" Style="{StaticResource ResetButton}" ToolTip="Enable ping only"/>
+                  <Button x:Name="ResetChecksButton" Style="{StaticResource ResetButton}" ToolTip="Show all columns except OS, OS version and Last check-in, and enable the ping test only"/>
                 </DockPanel>
               </StackPanel>
             </Border>
@@ -785,11 +823,11 @@ $controlNames = @(
     "ConnectionDot","ConnectionText","AuthenticateButton","CheckPing","CheckWinRM","CheckRDP",
     "SearchBox","ClearSearchButton","RefreshButton","DeviceCountText","SelectedCountText",
     "DeviceGrid","SelectAllBox","CopyCellsMenu","CopyWithHeadersMenu","WakeSelectedButton","CheckButton","LogRow",
-    "SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0",
+    "SecureOnBox","ResetMethodsButton","SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0","SendPortCustom","CustomPortBox",
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
-    "SettingsTab","SettingsDot","SettingsWindowsOnly","RefreshOnStartupBox","PendingInventoryText","PendingWoLText","PendingCheckText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox","CertificateNameBox",
+    "SettingsTab","SettingsDot","SettingsWindowsOnly","TestOnStartupBox","RefreshOnStartupBox","PendingInventoryText","PendingWoLText","PendingCheckText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox","CertificateNameBox",
     "StatusText","BusyProgress","CancelButton","FooterText",
-    "ResetChecksButton","ResetInventoryButton"
+    "ResetChecksButton","ShowPrimaryUser","ShowLastUser","ShowLastLogon","ShowEthernetMAC","ShowWiredIP","ShowModel","ShowOS","ShowOSVersion","ShowLastCheckIn","ResetInventoryButton"
 )
 
 foreach ($name in $controlNames) {
@@ -869,14 +907,23 @@ $script:LogHeight = 170
 # connection values are only written after a successful connection test
 $script:SavedConnection = [ordered]@{}
 
-$script:MethodNames = "SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0"
+$script:MethodNames = "SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0","SendPortCustom"
 $script:CheckNames = "CheckPing","CheckWinRM","CheckRDP"
+$script:ColumnNames = "ShowPrimaryUser","ShowLastUser","ShowLastLogon","ShowEthernetMAC","ShowWiredIP","ShowModel","ShowOS","ShowOSVersion","ShowLastCheckIn"
+$script:ColumnDefaults = @{}
+foreach ($name in $script:ColumnNames) { $script:ColumnDefaults[$name] = $script:Config[$name] }
 # subject of the certificates this app generates
 $script:MethodDefaults = @{}
 foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
 $script:CheckDefaults = @{}
 foreach ($name in $script:CheckNames) { $script:CheckDefaults[$name] = $script:Config[$name] }
-$script:InventoryDefaults = @{ DevicesPerBatch = $script:Config.DevicesPerBatch; WindowsOnly = $script:Config.WindowsOnly; RefreshOnStartup = $script:Config.RefreshOnStartup }
+$script:InventoryDefaults = @{ DevicesPerBatch = $script:Config.DevicesPerBatch; WindowsOnly = $script:Config.WindowsOnly; TestOnStartup = $script:Config.TestOnStartup; RefreshOnStartup = $script:Config.RefreshOnStartup }
+
+function Test-UdpPort {
+    param([string]$Text)
+    $port = 0
+    return [int]::TryParse($Text, [ref]$port) -and $port -ge 1 -and $port -le 65535
+}
 
 function Test-SecureOn {
     param([string]$Text)
@@ -905,7 +952,8 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             $script:Config.DevicesPerBatch = [Math]::Min(10, [Math]::Max(1, [int]$saved.DevicesPerBatch))
         }
         if ($saved.SecureOn -and (Test-SecureOn $saved.SecureOn)) { $script:Config.SecureOn = [string]$saved.SecureOn }
-        foreach ($name in @($script:MethodNames) + @($script:CheckNames)) {
+        if (Test-UdpPort "$($saved.CustomPort)") { $script:Config.CustomPort = "$($saved.CustomPort)" }
+        foreach ($name in @($script:MethodNames) + @($script:CheckNames) + @($script:ColumnNames)) {
             if ($saved.$name -is [bool]) { $script:Config[$name] = $saved.$name }
         }
         # earlier versions had a single unicast switch
@@ -915,6 +963,7 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             $script:Config.SendSubnetBroadcast = $true
         }
         if ($saved.WindowsOnly -is [bool]) { $script:Config.WindowsOnly = $saved.WindowsOnly }
+        if ($saved.TestOnStartup -is [bool]) { $script:Config.TestOnStartup = $saved.TestOnStartup }
         if ($saved.RefreshOnStartup -is [bool]) { $script:Config.RefreshOnStartup = $saved.RefreshOnStartup }
         if ($saved.LogHeight -as [int]) { $script:LogHeight = [Math]::Min(600, [Math]::Max(70, [int]$saved.LogHeight)) }
         $script:SettingsLoadMessage = "Saved settings loaded."
@@ -967,9 +1016,9 @@ function Get-CategoryState {
     param([string]$Category)
 
     $values = switch ($Category) {
-        "Inventory" { $BatchBox.Text.Trim(); [bool]$SettingsWindowsOnly.IsChecked; [bool]$RefreshOnStartupBox.IsChecked }
-        "WoL"       { $SecureOnBox.Text.Trim(); foreach ($name in $script:MethodNames) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
-        "Check"     { foreach ($name in $script:CheckNames) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
+        "Inventory" { $BatchBox.Text.Trim(); [bool]$SettingsWindowsOnly.IsChecked; [bool]$TestOnStartupBox.IsChecked; [bool]$RefreshOnStartupBox.IsChecked }
+        "WoL"       { $SecureOnBox.Text.Trim(); $CustomPortBox.Text.Trim(); foreach ($name in $script:MethodNames) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
+        "Check"     { foreach ($name in @($script:CheckNames) + @($script:ColumnNames)) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
     }
     return $values -join "|"
 }
@@ -1021,6 +1070,18 @@ function Update-CheckColumns {
     Update-ActionButtons
 }
 
+# Shows or hides the data columns as chosen in Settings.
+function Update-DataColumns {
+    foreach ($column in $DeviceGrid.Columns) {
+        if ($column -isnot [System.Windows.Controls.DataGridTextColumn]) { continue }
+        # the setting is named after the header: "Last check-in" is ShowLastCheckIn
+        $key = "Show" + ([string]$column.Header -replace '[^A-Za-z]','')
+        if ($script:Config.Contains($key)) {
+            $column.Visibility = if ($script:Config[$key]) { "Visible" } else { "Collapsed" }
+        }
+    }
+}
+
 function Set-ConnectionStatus {
     param([string]$Text, [string]$Color)
     $ConnectionText.Text = $Text
@@ -1043,10 +1104,13 @@ $ClientBox.Text = $Config.ClientId
 $ThumbBox.Text = $Config.CertificateThumbprint
 $BatchBox.Text = [string]$Config.DevicesPerBatch
 $SecureOnBox.Text = [string]$Config.SecureOn
-foreach ($name in @($script:MethodNames) + @($script:CheckNames)) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
+$CustomPortBox.Text = [string]$Config.CustomPort
+foreach ($name in @($script:MethodNames) + @($script:CheckNames) + @($script:ColumnNames)) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
 $SettingsWindowsOnly.IsChecked = $Config.WindowsOnly
+$TestOnStartupBox.IsChecked = $Config.TestOnStartup
 $RefreshOnStartupBox.IsChecked = $Config.RefreshOnStartup
 Update-CheckColumns
+Update-DataColumns
 $LogRow.Height = [System.Windows.GridLength]::new($script:LogHeight)
 
 # what the Settings tab showed when it was last applied (or loaded)
@@ -1088,7 +1152,7 @@ function Update-DeviceCount {
 # matching runs on a background runspace; only showing the result happens on the UI thread.
 # A result for text that has changed in the meantime is discarded and the search runs again.
 
-$script:SearchColumns = "DeviceName","PrimaryUser","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn"
+$script:SearchColumns = "DeviceName","PrimaryUser","LastUser","LastLogon","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn"
 $script:SearchTexts = [string[]]::new(0)     # one line of text per device, all data columns
 $script:SearchMacs = [string[]]::new(0)      # MAC without separators
 $script:SearchVersion = 0                    # changes whenever the inventory changes
@@ -1461,6 +1525,10 @@ $script:WorkerTimer.Add_Tick({
             Update-ColumnWidths
             Add-Log "Inventory loaded: $($script:Inventory.Count) devices." "SUCCESS"
             if ($script:Inventory.Count -gt 0) { Save-InventoryCache }
+            # a successful refresh proves the connection; a result of the connection test is kept
+            if ($ConnectionText.Text -notin "Connected","Connected, primary user unavailable") {
+                Set-ConnectionStatus "Connected" "#34D399"
+            }
         }
         elseif ($script:WorkerKind -eq "Wake") {
             $processed = 0
@@ -1489,7 +1557,7 @@ $script:WorkerTimer.Add_Tick({
             $test = $output | Where-Object { $_ -and $_.PSObject.Properties["Success"] } | Select-Object -Last 1
             if ($test -and $test.Success) {
                 $verified = $true
-                Set-ConnectionStatus "Connection verified" "#34D399"
+                Set-ConnectionStatus "Connected" "#34D399"
                 Add-Log "Connection to Entra ID and Intune verified." "SUCCESS"
                 if ($test.Warning) {
                     Set-ConnectionStatus "Connected, primary user unavailable" "#FBBF24"
@@ -1536,6 +1604,9 @@ $script:WorkerTimer.Add_Tick({
     catch {
         if ($script:CancelRequested) {
             Add-Log "$($script:WorkerKind) cancelled." "WARN"
+            if ($script:WorkerKind -eq "Inventory" -and $ConnectionText.Text -eq "Connecting...") {
+                Set-ConnectionStatus "Refresh inventory to connect" "#9CA3AF"
+            }
             if ($script:WorkerKind -eq "ConnectionTest") {
                 Set-ConnectionStatus "Not verified" "#FBBF24"
                 $script:TestMode = "Silent"
@@ -1544,6 +1615,7 @@ $script:WorkerTimer.Add_Tick({
         else {
             Add-Log "Worker failed: $($_.Exception.Message)" "ERROR"
             $status = "Operation failed"
+            if ($script:WorkerKind -eq "Inventory") { Set-ConnectionStatus "Not verified" "#FBBF24" }
             if ($script:WorkerKind -eq "ConnectionTest") {
                 Set-ConnectionStatus "Not verified" "#FBBF24"
                 $script:TestMode = "Silent"
@@ -1607,7 +1679,7 @@ $script:InventoryWorkerCode = {
             foreach ($d in $chunk) {
                 $mid = "m$($d.id)"
                 $uid = "u$($d.id)"
-                $reqs.Add(@{id=$mid;method="GET";url="/deviceManagement/managedDevices/$($d.id)?`$select=id,ethernetMacAddress,hardwareInformation"})
+                $reqs.Add(@{id=$mid;method="GET";url="/deviceManagement/managedDevices/$($d.id)?`$select=id,ethernetMacAddress,hardwareInformation,usersLoggedOn"})
                 $reqs.Add(@{id=$uid;method="GET";url="/deviceManagement/managedDevices/$($d.id)/users"})
                 $map[$mid] = @{id=$d.id;kind="mac"}
                 $map[$uid] = @{id=$d.id;kind="user"}
@@ -1624,12 +1696,19 @@ $script:InventoryWorkerCode = {
                     -Body $body -ContentType "application/json"
 
                 $wait = 0
-                $retryIds = @()
+                $retryIds = [System.Collections.Generic.List[string]]::new()
                 foreach ($r in $batch.responses) {
                     $responses[$r.id] = $r
                     if ([int]$r.status -in 429,500,502,503,504) {
-                        $retryIds += $r.id
-                        $wait = [Math]::Max($wait, [Math]::Max([int]$r.headers.'Retry-After', 5))
+                        $retryIds.Add($r.id)
+                        $retryAfter = 5
+                        if ($r.headers.'Retry-After' -and [int]::TryParse([string]$r.headers.'Retry-After', [ref]$retryAfter)) {
+                            $retryAfter = [Math]::Max($retryAfter, 5)
+                        }
+                        else {
+                            $retryAfter = 5
+                        }
+                        $wait = [Math]::Max($wait, $retryAfter)
                     }
                 }
                 $pending = @($pending | Where-Object { $_.id -in $retryIds })
@@ -1652,7 +1731,7 @@ $script:InventoryWorkerCode = {
                 }
                 else {
                     if ($meta.kind -eq "mac") { $failed++ }
-                    else { $userErrors["HTTP $($r.status)"]++ }
+                    else { $k = "HTTP $($r.status)"; $userErrors[$k] = [int]$userErrors[$k] + 1 }
                 }
             }
 
@@ -1684,9 +1763,20 @@ $script:InventoryWorkerCode = {
                     if ($synced.Year -gt 2000) { $checkIn = $synced.ToLocalTime().ToString("yyyy-MM-dd HH:mm") }
                 }
 
+                # most recent sign-in Intune recorded; the name is looked up after all devices are read
+                $last = @($detail.usersLoggedOn) | Where-Object { $_.userId } |
+                    Sort-Object { [datetime]$_.lastLogOnDateTime } -Descending | Select-Object -First 1
+                $lastLogon = ""
+                if ($last.lastLogOnDateTime) {
+                    $logon = [datetime]$last.lastLogOnDateTime
+                    if ($logon.Year -gt 2000) { $lastLogon = $logon.ToLocalTime().ToString("yyyy-MM-dd HH:mm") }
+                }
+
                 $all.Add([PSCustomObject]@{
                     DeviceName = $d.deviceName
                     PrimaryUser = $primary
+                    LastUser = [string]$last.userId
+                    LastLogon = $lastLogon
                     EthernetMAC = $ethernet
                     WiredIP = $wired
                     Model = $d.model
@@ -1697,6 +1787,48 @@ $script:InventoryWorkerCode = {
                     EnrolledBy = $d.userPrincipalName
                 })
             }
+        }
+
+        # user IDs to sign-in names: each user once, up to 20 in a batch request
+        $names = @{}
+        $pending = @($all | ForEach-Object { $_.LastUser } | Where-Object { $_ } | Select-Object -Unique)
+        for ($attempt = 1; $attempt -le 6 -and $pending.Count -gt 0; $attempt++) {
+            $retry = [System.Collections.Generic.List[string]]::new()
+            $wait = 0
+            for ($offset = 0; $offset -lt $pending.Count; $offset += 20) {
+                $ids = @($pending[$offset..([Math]::Min($offset + 20, $pending.Count) - 1)])
+                $body = @{requests=@($ids | ForEach-Object {
+                    @{id=$_;method="GET";url="/users/$($_)?`$select=userPrincipalName"}
+                })} | ConvertTo-Json -Depth 5 -Compress
+                $batch = Invoke-MgGraphRequest -Method POST -Uri "https://graph.microsoft.com/v1.0/`$batch" `
+                    -Body $body -ContentType "application/json"
+                foreach ($r in $batch.responses) {
+                    if ([int]$r.status -eq 200) { $names[$r.id] = [string]$r.body.userPrincipalName }
+                    elseif ([int]$r.status -eq 404) { $names[$r.id] = "Deleted user" }
+                    elseif ([int]$r.status -in 429,500,502,503,504) {
+                        $retry.Add($r.id)
+                        $retryAfter = 5
+                        if ($r.headers.'Retry-After' -and [int]::TryParse([string]$r.headers.'Retry-After', [ref]$retryAfter)) {
+                            $retryAfter = [Math]::Max($retryAfter, 5)
+                        }
+                        else {
+                            $retryAfter = 5
+                        }
+                        $wait = [Math]::Max($wait, $retryAfter)
+                    }
+                }
+            }
+            $pending = $retry
+            if ($pending.Count -gt 0 -and $attempt -lt 6) { Start-Sleep -Seconds $wait }
+        }
+        $unresolved = 0
+        foreach ($item in $all) {
+            if (-not $item.LastUser) { continue }
+            if ($names.ContainsKey($item.LastUser)) { $item.LastUser = $names[$item.LastUser] }
+            else { $item.LastUser = "Unknown"; $unresolved++ }
+        }
+        if ($unresolved -gt 0) {
+            Write-Warning "The last logged-on user's name could not be read for $unresolved devices."
         }
 
         if ($failed -gt 0) {
@@ -1783,6 +1915,7 @@ $script:WakeWorkerCode = {
         if ($cfg.SendPort9) { 9 }
         if ($cfg.SendPort7) { 7 }
         if ($cfg.SendPort0) { 0 }
+        if ($cfg.SendPortCustom) { [int]$cfg.CustomPort }
     ) | Select-Object -Unique
     $results = [System.Collections.Generic.List[object]]::new()
 
@@ -2052,6 +2185,9 @@ $RefreshButton.Add_Click({
             return
         }
     }
+    if (-not $script:Worker -and $ConnectionText.Text -eq "Refresh inventory to connect") {
+        Set-ConnectionStatus "Connecting..." "#FBBF24"
+    }
     Start-Worker -Kind "Inventory" -Code $script:InventoryWorkerCode -Arguments @(Copy-Config)
 })
 
@@ -2182,6 +2318,7 @@ function Save-Category {
                 # show the value that is actually used, for example 10 when 15 was typed
                 $BatchBox.Text = [string]$values.DevicesPerBatch
                 $values.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
+                $values.TestOnStartup = [bool]$TestOnStartupBox.IsChecked
                 $values.RefreshOnStartup = [bool]$RefreshOnStartupBox.IsChecked
             }
             "WoL" {
@@ -2189,17 +2326,18 @@ function Save-Category {
                 Read-MethodOptions
                 foreach ($name in $script:MethodNames) { $values[$name] = $script:Config[$name] }
                 $values.SecureOn = $SecureOnBox.Text.Trim()
+                $values.CustomPort = $script:Config.CustomPort
             }
             "Check" {
-                foreach ($name in $script:CheckNames) { $values[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
+                foreach ($name in @($script:CheckNames) + @($script:ColumnNames)) { $values[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
             }
         }
         foreach ($key in $values.Keys) { $script:Config[$key] = $values[$key] }
         Update-SettingsFile $values
         $script:AppliedState[$Category] = Get-CategoryState $Category
-        if ($Category -eq "Check") { Update-CheckColumns }
+        if ($Category -eq "Check") { Update-CheckColumns; Update-DataColumns; Update-ColumnWidths }
         $note.Visibility = "Collapsed"
-        $label = @{ Inventory = "Inventory"; WoL = "WoL"; Check = "Device check" }[$Category]
+        $label = @{ Inventory = "Inventory"; WoL = "WoL"; Check = "Home page" }[$Category]
         Add-Log "$label settings saved."
     }
     catch {
@@ -2229,15 +2367,23 @@ function Read-MethodOptions {
     if (-not ($SendSubnetBroadcast.IsChecked -or $SendLimitedBroadcast.IsChecked -or $SendUnicastWired.IsChecked)) {
         throw "Enable at least one packet destination."
     }
-    if (-not ($SendPort9.IsChecked -or $SendPort7.IsChecked -or $SendPort0.IsChecked)) {
+    if (-not ($SendPort9.IsChecked -or $SendPort7.IsChecked -or $SendPort0.IsChecked -or $SendPortCustom.IsChecked)) {
         throw "Enable at least one UDP port."
     }
+    $customPort = $CustomPortBox.Text.Trim()
+    $validPort = Test-UdpPort $customPort
+    if ($SendPortCustom.IsChecked -and -not $validPort) {
+        throw "Custom UDP port must be a number from 1 to 65535."
+    }
+    # an unused, invalid value is not kept
+    $script:Config.CustomPort = if ($validPort) { $customPort } else { "" }
     foreach ($name in $script:MethodNames) { $script:Config[$name] = [bool](Get-Variable $name -ValueOnly).IsChecked }
 }
 
 $ResetMethodsButton.Add_Click({
     foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:MethodDefaults[$name] }
     $SecureOnBox.Text = ""
+    $CustomPortBox.Text = ""
     Add-Log "Magic packet methods and SecureOn password reset to default."
     Save-Category -Category WoL
 })
@@ -2246,13 +2392,15 @@ $ResetMethodsButton.Add_Click({
 # A reset is applied and saved at once.
 $ResetChecksButton.Add_Click({
     foreach ($name in $script:CheckNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:CheckDefaults[$name] }
-    Add-Log "Device check reset to default."
+    foreach ($name in $script:ColumnNames) { (Get-Variable $name -ValueOnly).IsChecked = $script:ColumnDefaults[$name] }
+    Add-Log "Columns and device check reset to default."
     Save-Category -Category Check
 })
 
 $ResetInventoryButton.Add_Click({
     $BatchBox.Text = "$($script:InventoryDefaults.DevicesPerBatch)"
     $SettingsWindowsOnly.IsChecked = $script:InventoryDefaults.WindowsOnly
+    $TestOnStartupBox.IsChecked = $script:InventoryDefaults.TestOnStartup
     $RefreshOnStartupBox.IsChecked = $script:InventoryDefaults.RefreshOnStartup
     Add-Log "Inventory options reset to default."
     Save-Category -Category Inventory
@@ -2289,8 +2437,7 @@ function Invoke-WakeSelection {
     )
     if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
 
-    $cfg = [ordered]@{}
-    foreach ($key in $script:Config.Keys) { $cfg[$key] = $script:Config[$key] }
+    $cfg = Copy-Config
 
     if ($script:Worker) {
         Add-Log "Another operation is already running." "WARN"
@@ -2300,7 +2447,6 @@ function Invoke-WakeSelection {
     $script:CancelState = [hashtable]::Synchronized(@{ Requested = $false })
     $script:WakeTotal = @($Devices).Count
     Start-Worker -Kind "Wake" -Code $script:WakeWorkerCode -Arguments @($cfg,@($Devices),$script:CancelState)
-    $CancelButton.IsEnabled = $true
 }
 
 # One Cancel button for every operation. Wake stops at the next device and a check after the current group of devices;
@@ -2357,12 +2503,16 @@ foreach ($box in $TenantBox, $ClientBox, $ThumbBox) {
 }
 $BatchBox.Add_LostFocus({ Save-Category -Category Inventory })
 $BatchBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-Category -Category Inventory } })
+$CustomPortBox.Add_LostFocus({ Save-Category -Category WoL })
+$CustomPortBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-Category -Category WoL } })
 $SecureOnBox.Add_LostFocus({ Save-Category -Category WoL })
 $SecureOnBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-Category -Category WoL } })
 $SettingsWindowsOnly.Add_Click({ Save-Category -Category Inventory })
+$TestOnStartupBox.Add_Click({ Save-Category -Category Inventory })
 $RefreshOnStartupBox.Add_Click({ Save-Category -Category Inventory })
 foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).Add_Click({ Save-Category -Category WoL }) }
 foreach ($name in $script:CheckNames) { (Get-Variable $name -ValueOnly).Add_Click({ Save-Category -Category Check }) }
+foreach ($name in $script:ColumnNames) { (Get-Variable $name -ValueOnly).Add_Click({ Save-Category -Category Check }) }
 
 $WakeSelectedButton.Add_Click({ Invoke-WakeSelection -Devices @(Get-SelectedDevices) })
 
@@ -2398,7 +2548,8 @@ $DeviceGrid.Add_PreviewMouseRightButtonDown({
 $DeviceGrid.Add_CopyingRowClipboardContent({
     param($source, $e)
     for ($i = $e.ClipboardRowContent.Count - 1; $i -ge 0; $i--) {
-        if ($e.ClipboardRowContent[$i].Column -isnot [System.Windows.Controls.DataGridTextColumn]) {
+        $column = $e.ClipboardRowContent[$i].Column
+        if ($column -isnot [System.Windows.Controls.DataGridTextColumn] -or $column.Visibility -ne "Visible") {
             $e.ClipboardRowContent.RemoveAt($i)
         }
     }
@@ -2450,16 +2601,20 @@ $Window.Add_ContentRendered({ Update-ColumnWidths })
 $script:TestMode = "Silent"
 $script:RefreshAfterTest = $false
 $Window.Add_ContentRendered({
-    if ($script:SavedConnection.Count -eq 3 -and -not $script:Worker) {
+    if ($Config.TestOnStartup -and $script:SavedConnection.Count -eq 3 -and -not $script:Worker) {
         $script:TestMode = "Silent"
         Set-ConnectionStatus "Testing connection..." "#FBBF24"
         $script:RefreshAfterTest = $Config.RefreshOnStartup
         Start-Worker -Kind "ConnectionTest" -Code $script:ConnectionTestCode -Arguments @(Copy-Config)
     }
-    elseif ($Config.RefreshOnStartup -and -not $script:Worker -and
+    elseif (-not $script:Worker -and
             @($Config.TenantId, $Config.ClientId, $Config.CertificateThumbprint | Where-Object { $_ -and $_ -notlike "YOUR-*" }).Count -eq 3) {
-        # connection values set in the script itself: there is no startup test to wait for
-        Start-Worker -Kind "Inventory" -Code $script:InventoryWorkerCode -Arguments @(Copy-Config)
+        # no startup test: it is disabled, or the connection values are set in the script itself
+        if ($Config.RefreshOnStartup) {
+            Set-ConnectionStatus "Connecting..." "#FBBF24"
+            Start-Worker -Kind "Inventory" -Code $script:InventoryWorkerCode -Arguments @(Copy-Config)
+        }
+        else { Set-ConnectionStatus "Refresh inventory to connect" "#9CA3AF" }
     }
 })
 
