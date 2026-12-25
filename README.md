@@ -120,7 +120,7 @@ The adapter is chosen automatically. Windows chooses the route for the packets, 
 |---|---|---|
 | Devices per Graph batch | 10 (maximum) | Lower it only if Graph throttles the requests (HTTP 429) |
 | Limit inventory to Windows devices | On | |
-| Check the connection automatically after startup | Off | Tests the saved connection |
+| Check the connection automatically after startup | Off | |
 | Refresh inventory automatically after startup | Off | |
 
 ## Settings and data
