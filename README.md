@@ -13,8 +13,6 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 - Last logged-on user and logon time, as recorded by Intune
 - Wake selected devices with a built-in magic packet
 - **Check** button that tests ping, WinRM and RDP for the selected devices
-- Selectable columns on the Home page
-- Settings and last inventory saved between restarts
 
 ## Requirements
 
