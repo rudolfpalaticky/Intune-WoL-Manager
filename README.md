@@ -1,6 +1,6 @@
 # Intune WoL Manager
 
-**Version 1.0**
+**Version 1.1**
 
 A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
 
