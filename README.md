@@ -10,7 +10,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 
 - Certificate-based (app-only) sign-in to Microsoft Graph
 - Device list from Intune
-- Last logged-on user and logon time, as recorded by Intune
+- Last logged-on user, as recorded by Intune
 - Wake selected devices with a built-in magic packet
 - **Check** button that tests ping, WinRM and RDP for the selected devices
 
@@ -89,7 +89,7 @@ Enable or disable the tests under **Home page** > **Columns and device check** i
 
 ### Columns
 
-Choose the columns under **Home page** > **Columns and device check** in **Settings**. **Hostname** is always shown. **OS**, **OS version** and **Last check-in** are off by default.
+Choose the columns under **Home page** > **Columns and device check** in **Settings**.
 
 ## Magic packet methods
 
