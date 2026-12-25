@@ -16,7 +16,7 @@
     - Certificate with private key in CurrentUser\My or LocalMachine\My
 
 .NOTES
-    Version 1.0
+    Version 1.1
     Copyright (c) 2026 Rudolf Palaticky. Released under the MIT License.
     https://github.com/rudolfpalaticky/Intune-WoL-Manager
 
@@ -27,7 +27,7 @@
 # ============================== CONFIGURATION ==============================
 
 # Shown in the window title, the footer and the execution log.
-$script:AppVersion = "1.0"
+$script:AppVersion = "1.1"
 
 $script:Config = [ordered]@{
     TenantId                = "YOUR-TENANT-ID"
@@ -62,13 +62,13 @@ $script:Config = [ordered]@{
     # Columns on the Home page. Hostname is always shown.
     ShowPrimaryUser         = $true
     ShowLastUser            = $true
-    ShowLastLogon           = $true
+    ShowLastLogon           = $false
     ShowEthernetMAC         = $true
     ShowWiredIP             = $true
     ShowModel               = $true
     ShowOS                  = $false
     ShowOSVersion           = $false
-    ShowLastCheckIn         = $false
+    ShowLastCheckIn         = $true
 }
 
 # ============================== PRE-FLIGHT ==============================
