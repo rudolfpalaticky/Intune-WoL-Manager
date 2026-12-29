@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     Desktop application for Intune inventory, Ethernet MAC retrieval,
-    Primary User retrieval, and Wake-on-LAN.
+    Primary User retrieval, and Wake-on-LAN. Optionally fills in
+    missing details from Microsoft Defender for Endpoint.
 
 .REQUIREMENTS
     - Windows 10/11
@@ -13,10 +14,12 @@
     - Microsoft.Graph.Authentication module
     - Entra ID app registration with DeviceManagementManagedDevices.Read.All
       and User.Read.All (Application permissions, admin consent granted)
+    - Defender option only: Machine.Read.All (WindowsDefenderATP API, Application)
+      and Defender for Business or Defender for Endpoint
     - Certificate with private key in CurrentUser\My or LocalMachine\My
 
 .NOTES
-    Version 1.1
+    Version 1.2
     Copyright (c) 2026 Rudolf Palaticky. Released under the MIT License.
     https://github.com/rudolfpalaticky/Intune-WoL-Manager
 
@@ -27,7 +30,7 @@
 # ============================== CONFIGURATION ==============================
 
 # Shown in the window title, the footer and the execution log.
-$script:AppVersion = "1.1"
+$script:AppVersion = "1.2"
 
 $script:Config = [ordered]@{
     TenantId                = "YOUR-TENANT-ID"
@@ -38,6 +41,7 @@ $script:Config = [ordered]@{
     BroadcastAddress        = ""
 
     WindowsOnly             = $true
+    IncludeDefender         = $false   # inventory MDE-managed devices; details come from Defender
     TestOnStartup           = $false
     RefreshOnStartup        = $false
     DevicesPerBatch         = 10       # 2 requests/device; Graph max is 20
@@ -69,6 +73,7 @@ $script:Config = [ordered]@{
     ShowOS                  = $false
     ShowOSVersion           = $false
     ShowLastCheckIn         = $true
+    ShowManagedBy              = $true
 }
 
 # ============================== PRE-FLIGHT ==============================
@@ -568,6 +573,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <DataGridTextColumn Header="OS" Binding="{Binding OperatingSystem}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <DataGridTextColumn Header="OS version" Binding="{Binding OSVersion}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <DataGridTextColumn Header="Last check-in" Binding="{Binding LastCheckIn}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
+              <DataGridTextColumn Header="Managed by" Binding="{Binding ManagedBy}" Width="Auto" MinWidth="40" ElementStyle="{StaticResource CellMuted}"/>
               <!-- check results: last columns, right of the data -->
               <DataGridTemplateColumn Header="Ping" Width="64" CanUserResize="False" SortMemberPath="PingState"
                                       CellStyle="{StaticResource PlainCell}">
@@ -646,7 +652,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 <TextBlock Text="Application (client) ID" Foreground="#9CA3AF"/><TextBox x:Name="ClientBox" Margin="0,4,0,12"/>
                 <TextBlock Text="Certificate thumbprint" Foreground="#9CA3AF"/>
                 <TextBox x:Name="ThumbBox" Margin="0,4,0,8"/>
-                <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application). Admin consent is required."
+                <TextBlock Text="App permissions required: DeviceManagementManagedDevices.Read.All and User.Read.All (Application), plus Machine.Read.All from the WindowsDefenderATP API if MDE inventory is enabled. Admin consent is required."
                            Foreground="#9CA3AF" TextWrapping="Wrap"/>
                 <!-- Certificate generation: the link, then its options -->
                 <StackPanel Margin="0,14,0,0">
@@ -710,10 +716,13 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
             <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="0,0,0,12"
                        Text="How many devices are read from Microsoft Graph in one batch request during Refresh inventory. Each device needs two requests (Ethernet MAC and primary user) and Graph accepts 20 requests per batch, so 10 is the maximum and the fastest. Lower it only if refreshes are slow or fail because Graph throttles the requests (HTTP 429)."/>
             <CheckBox x:Name="SettingsWindowsOnly" Content="Limit inventory to Windows devices" IsChecked="True"/>
+            <CheckBox x:Name="IncludeDefenderBox" Content="Inventory devices managed by MDE"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#9CA3AF" Margin="26,0,0,4"
+                       Text="Gets their MAC and details from Defender. Needs Machine.Read.All (WindowsDefenderATP)."/>
             <CheckBox x:Name="TestOnStartupBox" Content="Check the connection automatically after startup"/>
             <CheckBox x:Name="RefreshOnStartupBox" Content="Refresh inventory automatically after startup"/>
                 <DockPanel Margin="0,14,0,0">
-                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}" ToolTip="Restore 10 devices per batch, Windows devices only, no connection check at startup and no refresh at startup"/>
+                  <Button x:Name="ResetInventoryButton" Style="{StaticResource ResetButton}" ToolTip="Restore 10 devices per batch, Windows devices only, no MDE-managed devices, no connection check at startup and no refresh at startup"/>
                 </DockPanel>
               </StackPanel>
             </Border>
@@ -770,6 +779,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
               <CheckBox x:Name="ShowOS" Content="OS" MinWidth="180" Margin="0,2,12,2"/>
               <CheckBox x:Name="ShowOSVersion" Content="OS version" MinWidth="180" Margin="0,2,12,2"/>
               <CheckBox x:Name="ShowLastCheckIn" Content="Last check-in" MinWidth="180" Margin="0,2,12,2"/>
+              <CheckBox x:Name="ShowManagedBy" Content="Managed by" MinWidth="180" Margin="0,2,12,2"/>
             </WrapPanel>
             <TextBlock Text="Tests run by the Check button on the Home page" Foreground="#9CA3AF" Margin="0,12,0,2"/>
             <CheckBox x:Name="CheckPing" Content="Ping (ICMP echo)" Margin="0,2,12,2" IsChecked="True"/>
@@ -827,7 +837,7 @@ $controlNames = @(
     "LogBox","TenantBox","ClientBox","ThumbBox","BatchBox",
     "SettingsTab","SettingsDot","SettingsWindowsOnly","TestOnStartupBox","RefreshOnStartupBox","PendingInventoryText","PendingWoLText","PendingCheckText","GenerateCertificateButton","ValidityBox","ValidityYears","ValidityMonths","ValidityDays","Key2048","Key3072","Key4096","Hash256","Hash384","Hash512","ExportableKeyBox","CertificateNameBox",
     "StatusText","BusyProgress","CancelButton","FooterText",
-    "ResetChecksButton","ShowPrimaryUser","ShowLastUser","ShowLastLogon","ShowEthernetMAC","ShowWiredIP","ShowModel","ShowOS","ShowOSVersion","ShowLastCheckIn","ResetInventoryButton"
+    "ResetChecksButton","ShowPrimaryUser","ShowLastUser","ShowLastLogon","ShowEthernetMAC","ShowWiredIP","ShowModel","ShowOS","ShowOSVersion","ShowLastCheckIn","ShowManagedBy","IncludeDefenderBox","ResetInventoryButton"
 )
 
 foreach ($name in $controlNames) {
@@ -909,7 +919,7 @@ $script:SavedConnection = [ordered]@{}
 
 $script:MethodNames = "SendSubnetBroadcast","SendLimitedBroadcast","SendUnicastWired","SendPort9","SendPort7","SendPort0","SendPortCustom"
 $script:CheckNames = "CheckPing","CheckWinRM","CheckRDP"
-$script:ColumnNames = "ShowPrimaryUser","ShowLastUser","ShowLastLogon","ShowEthernetMAC","ShowWiredIP","ShowModel","ShowOS","ShowOSVersion","ShowLastCheckIn"
+$script:ColumnNames = "ShowPrimaryUser","ShowLastUser","ShowLastLogon","ShowEthernetMAC","ShowWiredIP","ShowModel","ShowOS","ShowOSVersion","ShowLastCheckIn","ShowManagedBy"
 $script:ColumnDefaults = @{}
 foreach ($name in $script:ColumnNames) { $script:ColumnDefaults[$name] = $script:Config[$name] }
 # subject of the certificates this app generates
@@ -917,7 +927,7 @@ $script:MethodDefaults = @{}
 foreach ($name in $script:MethodNames) { $script:MethodDefaults[$name] = $script:Config[$name] }
 $script:CheckDefaults = @{}
 foreach ($name in $script:CheckNames) { $script:CheckDefaults[$name] = $script:Config[$name] }
-$script:InventoryDefaults = @{ DevicesPerBatch = $script:Config.DevicesPerBatch; WindowsOnly = $script:Config.WindowsOnly; TestOnStartup = $script:Config.TestOnStartup; RefreshOnStartup = $script:Config.RefreshOnStartup }
+$script:InventoryDefaults = @{ DevicesPerBatch = $script:Config.DevicesPerBatch; WindowsOnly = $script:Config.WindowsOnly; TestOnStartup = $script:Config.TestOnStartup; RefreshOnStartup = $script:Config.RefreshOnStartup; IncludeDefender = $script:Config.IncludeDefender }
 
 function Test-UdpPort {
     param([string]$Text)
@@ -963,6 +973,7 @@ if (Test-Path -LiteralPath $script:SettingsPath) {
             $script:Config.SendSubnetBroadcast = $true
         }
         if ($saved.WindowsOnly -is [bool]) { $script:Config.WindowsOnly = $saved.WindowsOnly }
+        if ($saved.IncludeDefender -is [bool]) { $script:Config.IncludeDefender = $saved.IncludeDefender }
         if ($saved.TestOnStartup -is [bool]) { $script:Config.TestOnStartup = $saved.TestOnStartup }
         if ($saved.RefreshOnStartup -is [bool]) { $script:Config.RefreshOnStartup = $saved.RefreshOnStartup }
         if ($saved.LogHeight -as [int]) { $script:LogHeight = [Math]::Min(600, [Math]::Max(70, [int]$saved.LogHeight)) }
@@ -1016,7 +1027,7 @@ function Get-CategoryState {
     param([string]$Category)
 
     $values = switch ($Category) {
-        "Inventory" { $BatchBox.Text.Trim(); [bool]$SettingsWindowsOnly.IsChecked; [bool]$TestOnStartupBox.IsChecked; [bool]$RefreshOnStartupBox.IsChecked }
+        "Inventory" { $BatchBox.Text.Trim(); [bool]$SettingsWindowsOnly.IsChecked; [bool]$TestOnStartupBox.IsChecked; [bool]$RefreshOnStartupBox.IsChecked; [bool]$IncludeDefenderBox.IsChecked }
         "WoL"       { $SecureOnBox.Text.Trim(); $CustomPortBox.Text.Trim(); foreach ($name in $script:MethodNames) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
         "Check"     { foreach ($name in @($script:CheckNames) + @($script:ColumnNames)) { [bool](Get-Variable $name -ValueOnly).IsChecked } }
     }
@@ -1042,6 +1053,8 @@ function Update-PendingState {
 function Copy-Config {
     $copy = [ordered]@{}
     foreach ($key in $script:Config.Keys) { $copy[$key] = $script:Config[$key] }
+    # the workers run separately and get the Defender functions as text
+    $copy.DefenderHelpers = "$($script:DefenderHelpers)"
     return $copy
 }
 
@@ -1107,6 +1120,7 @@ $SecureOnBox.Text = [string]$Config.SecureOn
 $CustomPortBox.Text = [string]$Config.CustomPort
 foreach ($name in @($script:MethodNames) + @($script:CheckNames) + @($script:ColumnNames)) { (Get-Variable $name -ValueOnly).IsChecked = $Config[$name] }
 $SettingsWindowsOnly.IsChecked = $Config.WindowsOnly
+$IncludeDefenderBox.IsChecked = $Config.IncludeDefender
 $TestOnStartupBox.IsChecked = $Config.TestOnStartup
 $RefreshOnStartupBox.IsChecked = $Config.RefreshOnStartup
 Update-CheckColumns
@@ -1152,7 +1166,7 @@ function Update-DeviceCount {
 # matching runs on a background runspace; only showing the result happens on the UI thread.
 # A result for text that has changed in the meantime is discarded and the search runs again.
 
-$script:SearchColumns = "DeviceName","PrimaryUser","LastUser","LastLogon","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn"
+$script:SearchColumns = "DeviceName","PrimaryUser","LastUser","LastLogon","EthernetMAC","WiredIP","Model","OperatingSystem","OSVersion","LastCheckIn","ManagedBy"
 $script:SearchTexts = [string[]]::new(0)     # one line of text per device, all data columns
 $script:SearchMacs = [string[]]::new(0)      # MAC without separators
 $script:SearchVersion = 0                    # changes whenever the inventory changes
@@ -1563,9 +1577,11 @@ $script:WorkerTimer.Add_Tick({
                     Set-ConnectionStatus "Connected, primary user unavailable" "#FBBF24"
                     Add-Log $test.Warning "WARN"
                 }
+                if ($test.DefenderWarning) { Add-Log $test.DefenderWarning "WARN" }
                 if ($script:TestMode -eq "Manual") {
                     $text = "Connection successful."
                     if ($test.Warning) { $text += "`n`n$($test.Warning)" }
+                    if ($test.DefenderWarning) { $text += "`n`n$($test.DefenderWarning)" }
                     if ((Get-ConnectionState) -ne $script:AppliedConnection) { $text += "`n`nThe connection values are not saved yet. Click Authenticate to save them." }
                     [System.Windows.MessageBox]::Show($text,"Connection test") | Out-Null
                 }
@@ -1579,6 +1595,7 @@ $script:WorkerTimer.Add_Tick({
                         Add-Log "Connection settings saved to $($script:SettingsPath)"
                         $text = "Connection successful. Settings saved."
                         if ($test.Warning) { $text += "`n`n$($test.Warning)" }
+                        if ($test.DefenderWarning) { $text += "`n`n$($test.DefenderWarning)" }
                         [System.Windows.MessageBox]::Show($text,"Authentication") | Out-Null
                     }
                     catch {
@@ -1637,6 +1654,71 @@ $script:WorkerTimer.Add_Tick({
     }
 })
 
+# ============================== DEFENDER API ==============================
+
+# Used by the inventory and connection test workers. Defender for Business has no advanced hunting,
+# so the machines API is used. It is not part of Microsoft Graph and needs its own token.
+$script:DefenderHelpers = {
+    function ConvertTo-Base64Url {
+        param([byte[]]$Bytes)
+        return [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+    }
+
+    # App-only sign-in with the same certificate as Graph (signed client assertion)
+    function Get-DefenderToken {
+        param($cfg)
+        $cert = $null
+        foreach ($store in "CurrentUser","LocalMachine") {
+            $cert = Get-Item -LiteralPath "Cert:\$store\My\$($cfg.CertificateThumbprint)" -ErrorAction SilentlyContinue
+            if ($cert) { break }
+        }
+        if (-not $cert) { throw "Certificate not found in CurrentUser\My or LocalMachine\My." }
+
+        $tokenUri = "https://login.microsoftonline.com/$($cfg.TenantId)/oauth2/v2.0/token"
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $header = @{ alg = "RS256"; typ = "JWT"; x5t = (ConvertTo-Base64Url $cert.GetCertHash()) }
+        $claims = @{ aud = $tokenUri; iss = $cfg.ClientId; sub = $cfg.ClientId; jti = [guid]::NewGuid().ToString(); nbf = $now; exp = $now + 600 }
+        $unsigned = @(foreach ($part in $header, $claims) {
+            ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes(($part | ConvertTo-Json -Compress)))
+        }) -join "."
+        $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+        $signature = $key.SignData([Text.Encoding]::UTF8.GetBytes($unsigned),
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+
+        $response = Invoke-RestMethod -Method POST -Uri $tokenUri -Body @{
+            client_id             = $cfg.ClientId
+            scope                 = "https://api.securitycenter.microsoft.com/.default"
+            grant_type            = "client_credentials"
+            client_assertion_type = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            client_assertion      = "$unsigned.$(ConvertTo-Base64Url $signature)"
+        }
+        return $response.access_token
+    }
+
+    function Invoke-DefenderRequest {
+        param([string]$Token, [string]$Uri)
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return Invoke-RestMethod -Method GET -Uri $Uri -Headers @{ Authorization = "Bearer $Token" }
+            }
+            catch {
+                # throttled (100 calls a minute): wait and try again
+                if ([int]$_.Exception.Response.StatusCode -ne 429 -or $attempt -ge 4) { throw }
+                Start-Sleep -Seconds 30
+            }
+        }
+    }
+
+    # the reason for a rejected request is in the response body, not in the exception message
+    function Get-ErrorReason {
+        param($Record)
+        $text = "$($Record.ErrorDetails.Message)"
+        if ($text -match '"(?:message|error_description)"\s*:\s*"((?:\\.|[^"\\])*)"') { $text = $Matches[1] }
+        return "$($Record.Exception.Message) $text"
+    }
+}
+
 # ============================== INVENTORY WORKER ==============================
 
 $script:InventoryWorkerCode = {
@@ -1660,10 +1742,85 @@ $script:InventoryWorkerCode = {
     }
 
     try {
-        $uri = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$select=id,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime"
+        $uri = "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$select=id,managementAgent,deviceName,operatingSystem,userPrincipalName,userDisplayName,model,osVersion,lastSyncDateTime,azureADDeviceId"
         $devices = @(Get-AllPages $uri)
+        if (-not $cfg.IncludeDefender) {
+            $devices = @($devices | Where-Object { $_.managementAgent -ne "msSense" })
+        }
         if ($cfg.WindowsOnly) {
-            $devices = @($devices | Where-Object { $_.operatingSystem -eq "Windows" })
+            $devices = @($devices | Where-Object { $_.operatingSystem -like "Windows*" })
+        }
+
+        # Defender for Endpoint machines API. A failure here leaves the Intune inventory intact.
+        $defender = @()
+        if ($cfg.IncludeDefender) {
+            . ([scriptblock]::Create($cfg.DefenderHelpers))
+            try {
+                $token = Get-DefenderToken $cfg
+                $machines = [System.Collections.Generic.List[object]]::new()
+                $uri = "https://api.security.microsoft.com/api/machines"
+                do {
+                    $page = Invoke-DefenderRequest -Token $token -Uri $uri
+                    foreach ($machine in $page.value) { $machines.Add($machine) }
+                    $uri = $page.'@odata.nextLink'
+                } while ($uri)
+
+                $defender = @(foreach ($machine in $machines) {
+                    if ($machine.onboardingStatus -ne "Onboarded" -or $machine.mergedIntoMachineId -or $machine.isExcluded) { continue }
+                    if ($cfg.WindowsOnly -and [string]$machine.osPlatform -notlike "Windows*") { continue }
+                    if (-not $machine.lastSeen -or ([datetime]$machine.lastSeen) -lt (Get-Date).AddDays(-30)) { continue }
+
+                    # one entry per Ethernet MAC, with its IPv4 addresses
+                    $adapters = @(@($machine.ipAddresses) | Where-Object { $_.type -like "Ethernet*" -and $_.macAddress } |
+                        Group-Object { ($_.macAddress -replace '[^0-9A-Fa-f]','').ToUpperInvariant() } |
+                        Where-Object {
+                            # not empty, and not a known VMware, Fortinet or AnyConnect virtual adapter
+                            $_.Name.Length -eq 12 -and $_.Name -notin '000000000000','FFFFFFFFFFFF' -and
+                            $_.Name -notmatch '^(005056C0|00090F|00059A3C78)'
+                        } | ForEach-Object {
+                            $ips = @($_.Group.ipAddress | Where-Object {
+                                $_ -match '^\d{1,3}(\.\d{1,3}){3}$' -and $_ -ne "0.0.0.0" -and $_ -notlike "169.254.*" -and $_ -notlike "127.*"
+                            } | Select-Object -Unique)
+                            # the API gives no adapter name, so the best candidate is scored
+                            $score = 0
+                            if ($machine.lastIpAddress -and $machine.lastIpAddress -in $ips) { $score += 4 }
+                            if ($ips.Count -gt 0) { $score += 2 }
+                            if (@($_.Group | Where-Object { $_.operationalStatus -eq "Up" }).Count) { $score += 1 }
+                            # Hyper-V virtual adapter: only if there is nothing else
+                            if ($_.Name -like "00155D*") { $score -= 8 }
+                            [PSCustomObject]@{ Mac = $_.Name; IPs = $ips; Score = $score }
+                        } | Sort-Object Score -Descending)
+                    if ($adapters.Count -eq 0) { continue }
+
+                    [PSCustomObject]@{
+                        # Defender reports the fully qualified name; Intune uses the short one
+                        Name = ([string]$machine.computerDnsName -split '\.')[0].ToUpperInvariant()
+                        AadId = [string]$machine.aadDeviceId
+                        Mac = $adapters[0].Mac -replace '(..)(?!$)','$1-'
+                        IP = $adapters[0].IPs -join ", "
+                        Model = ""    # not provided by this API
+                        OS = [string]$machine.osPlatform
+                        OSVersion = if ($machine.osBuild) { "10.0.$($machine.osBuild)" } else { [string]$machine.version }
+                        User = ""     # would need one extra request and permission per device
+                        LastSeen = ([datetime]$machine.lastSeen).ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                    }
+                }) | Sort-Object LastSeen -Descending
+            }
+            catch {
+                Write-Warning "Defender for Endpoint data could not be read; showing Intune data only. Check that Machine.Read.All (WindowsDefenderATP, Application) has admin consent. $(Get-ErrorReason $_)"
+            }
+        }
+
+        # Defender records by Entra device ID and by hostname, newest first
+        $byAadId = @{}
+        $byName = @{}
+        foreach ($m in $defender) {
+            if ($m.AadId) {
+                if (-not $byAadId.ContainsKey($m.AadId)) { $byAadId[$m.AadId] = [System.Collections.Generic.List[object]]::new() }
+                $byAadId[$m.AadId].Add($m)
+            }
+            if (-not $byName.ContainsKey($m.Name)) { $byName[$m.Name] = [System.Collections.Generic.List[object]]::new() }
+            $byName[$m.Name].Add($m)
         }
 
         $all = [System.Collections.Generic.List[object]]::new()
@@ -1730,20 +1887,32 @@ $script:InventoryWorkerCode = {
                     }
                 }
                 else {
-                    if ($meta.kind -eq "mac") { $failed++ }
-                    else { $k = "HTTP $($r.status)"; $userErrors[$k] = [int]$userErrors[$k] + 1 }
+                    if ($meta.kind -eq "user") { $k = "HTTP $($r.status)"; $userErrors[$k] = [int]$userErrors[$k] + 1 }
                 }
             }
 
             foreach ($d in $chunk) {
-                # skip devices whose lookup failed (reported below)
-                if (-not $macs.ContainsKey($d.id)) { continue }
+                # the same device in Defender: by Entra device ID, otherwise by hostname
+                $found = $null
+                $aadId = [string]$d.azureADDeviceId
+                $name = ([string]$d.deviceName).ToUpperInvariant()
+                if ($aadId -and $aadId -ne [guid]::Empty.ToString() -and $byAadId.ContainsKey($aadId)) { $found = $byAadId[$aadId] }
+                elseif ($byName.ContainsKey($name)) { $found = $byName[$name] }
+                $mde = $null
+                if ($found) {
+                    $mde = $found[0]
+                }
+
+                # skip devices whose lookup failed (reported below), except MDE devices known to Defender
+                if (-not $macs.ContainsKey($d.id) -and (-not $mde -or $d.managementAgent -ne "msSense")) { $failed++; continue }
                 $detail = $macs[$d.id]
 
                 # only devices with a usable Ethernet MAC are listed; standard notation AA-BB-CC-DD-EE-FF
                 $hex = ([string]$detail.ethernetMacAddress -replace '[^0-9A-Fa-f]','').ToUpperInvariant()
-                if ($hex.Length -ne 12 -or $hex -in '000000000000','FFFFFFFFFFFF') { continue }
-                $ethernet = $hex -replace '(..)(?!$)','$1-'
+                $usable = $hex.Length -eq 12 -and $hex -notin '000000000000','FFFFFFFFFFFF'
+                if (-not $usable -and -not $mde) { continue }
+                # Intune's MAC is preferred; Defender's is used when Intune has none
+                $ethernet = if ($usable) { $hex -replace '(..)(?!$)','$1-' } else { $mde.Mac }
 
                 # last wired addresses Intune recorded
                 $wired = @(@($detail.hardwareInformation.wiredIPv4Addresses) | Where-Object {
@@ -1772,6 +1941,16 @@ $script:InventoryWorkerCode = {
                     if ($logon.Year -gt 2000) { $lastLogon = $logon.ToLocalTime().ToString("yyyy-MM-dd HH:mm") }
                 }
 
+                # Defender only fills what Intune left empty
+                $model = $d.model
+                $osVersion = $d.osVersion
+                if ($mde) {
+                    if (-not $wired) { $wired = $mde.IP }
+                    if (-not $model) { $model = $mde.Model }
+                    if (-not $osVersion) { $osVersion = $mde.OSVersion }
+                    if (-not $checkIn) { $checkIn = $mde.LastSeen }
+                }
+
                 $all.Add([PSCustomObject]@{
                     DeviceName = $d.deviceName
                     PrimaryUser = $primary
@@ -1779,12 +1958,20 @@ $script:InventoryWorkerCode = {
                     LastLogon = $lastLogon
                     EthernetMAC = $ethernet
                     WiredIP = $wired
-                    Model = $d.model
+                    Model = $model
                     OperatingSystem = $d.operatingSystem
-                    OSVersion = $d.osVersion
+                    OSVersion = $osVersion
                     LastCheckIn = $checkIn
+                    ManagedBy = switch ([string]$d.managementAgent) {
+                        "msSense" { "MDE" }
+                        "mdm" { "Intune" }
+                        "configurationManagerClientMdm" { "Co-managed" }
+                        "configurationManagerClient" { "ConfigMgr" }
+                        default { $_ }
+                    }
                     IntuneDeviceId = $d.id
                     EnrolledBy = $d.userPrincipalName
+                    DefenderUser = if ($mde) { $mde.User } else { "" }
                 })
             }
         }
@@ -1827,6 +2014,12 @@ $script:InventoryWorkerCode = {
             if ($names.ContainsKey($item.LastUser)) { $item.LastUser = $names[$item.LastUser] }
             else { $item.LastUser = "Unknown"; $unresolved++ }
         }
+        # applied after the lookup above, because these are names, not user IDs
+        foreach ($item in $all) {
+            if (-not $item.LastUser) { $item.LastUser = $item.DefenderUser }
+            $item.PSObject.Properties.Remove("DefenderUser")
+        }
+
         if ($unresolved -gt 0) {
             Write-Warning "The last logged-on user's name could not be read for $unresolved devices."
         }
@@ -1872,7 +2065,19 @@ $script:ConnectionTestCode = {
             }
         }
 
-        [PSCustomObject]@{ Success = $true; Message = ""; Warning = $warning; Settings = $cfg }
+        $defenderWarning = ""
+        if ($cfg.IncludeDefender) {
+            . ([scriptblock]::Create($cfg.DefenderHelpers))
+            try {
+                $token = Get-DefenderToken $cfg
+                Invoke-DefenderRequest -Token $token -Uri "https://api.security.microsoft.com/api/machines?`$top=1" | Out-Null
+            }
+            catch {
+                $defenderWarning = "Defender for Endpoint test failed. Check that Machine.Read.All (WindowsDefenderATP, Application) has admin consent. $(Get-ErrorReason $_)"
+            }
+        }
+
+        [PSCustomObject]@{ Success = $true; Message = ""; Warning = $warning; DefenderWarning = $defenderWarning; Settings = $cfg }
     }
     catch {
         [PSCustomObject]@{ Success = $false; Message = $_.Exception.Message; Settings = $cfg }
@@ -2318,6 +2523,7 @@ function Save-Category {
                 # show the value that is actually used, for example 10 when 15 was typed
                 $BatchBox.Text = [string]$values.DevicesPerBatch
                 $values.WindowsOnly = [bool]$SettingsWindowsOnly.IsChecked
+                $values.IncludeDefender = [bool]$IncludeDefenderBox.IsChecked
                 $values.TestOnStartup = [bool]$TestOnStartupBox.IsChecked
                 $values.RefreshOnStartup = [bool]$RefreshOnStartupBox.IsChecked
             }
@@ -2400,6 +2606,7 @@ $ResetChecksButton.Add_Click({
 $ResetInventoryButton.Add_Click({
     $BatchBox.Text = "$($script:InventoryDefaults.DevicesPerBatch)"
     $SettingsWindowsOnly.IsChecked = $script:InventoryDefaults.WindowsOnly
+    $IncludeDefenderBox.IsChecked = $script:InventoryDefaults.IncludeDefender
     $TestOnStartupBox.IsChecked = $script:InventoryDefaults.TestOnStartup
     $RefreshOnStartupBox.IsChecked = $script:InventoryDefaults.RefreshOnStartup
     Add-Log "Inventory options reset to default."
@@ -2508,6 +2715,7 @@ $CustomPortBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-
 $SecureOnBox.Add_LostFocus({ Save-Category -Category WoL })
 $SecureOnBox.Add_KeyDown({ param($source, $e) if ($e.Key -eq "Return") { Save-Category -Category WoL } })
 $SettingsWindowsOnly.Add_Click({ Save-Category -Category Inventory })
+$IncludeDefenderBox.Add_Click({ Save-Category -Category Inventory })
 $TestOnStartupBox.Add_Click({ Save-Category -Category Inventory })
 $RefreshOnStartupBox.Add_Click({ Save-Category -Category Inventory })
 foreach ($name in $script:MethodNames) { (Get-Variable $name -ValueOnly).Add_Click({ Save-Category -Category WoL }) }
@@ -2575,7 +2783,7 @@ if ($script:DetectionMessage) { Add-Log $script:DetectionMessage }
 Import-InventoryCache
 Set-GridSort
 Add-Log "Configure the Entra app registration and certificate in Settings."
-Add-Log "Graph application permissions required: DeviceManagementManagedDevices.Read.All, User.Read.All"
+Add-Log "Graph application permissions required: DeviceManagementManagedDevices.Read.All, User.Read.All (plus WindowsDefenderATP Machine.Read.All for MDE devices)"
 
 $Window.Add_Closing({
     # do not overwrite a settings file that could not be read

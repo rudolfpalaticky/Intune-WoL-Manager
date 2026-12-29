@@ -1,6 +1,6 @@
 # Intune WoL Manager
 
-**Version 1.1**
+**Version 1.2**
 
 A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet MAC addresses from Microsoft Intune and wakes selected machines with Wake-on-LAN.
 
@@ -9,7 +9,8 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 ## Features
 
 - Certificate-based (app-only) sign-in to Microsoft Graph
-- Device list from Intune
+- Device list from Intune, with a **Managed by** column (Intune or MDE)
+- Optional inventory of MDE-managed devices, with details from Microsoft Defender
 - Last logged-on user, as recorded by Intune
 - Wake selected devices with a built-in magic packet
 - **Check** button that tests ping, WinRM and RDP for the selected devices
@@ -22,6 +23,7 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 | PowerShell | 7.2 or later |
 | Module | `Microsoft.Graph.Authentication` (installed for the current user if missing) |
 | Intune | Licensed tenant with managed devices |
+| Defender (optional) | Defender for Business or Defender for Endpoint, for MDE-managed devices |
 | Certificate | With private key in `CurrentUser\My` or `LocalMachine\My` |
 
 ## Setup
@@ -37,7 +39,13 @@ A Windows desktop app (PowerShell + WPF) that loads devices with their Ethernet 
 | `DeviceManagementManagedDevices.Read.All` | Devices, MAC and IP addresses, last logon |
 | `User.Read.All` | Primary user and last logged-on user |
 
-4. Click **Grant admin consent**.
+4. For MDE-managed devices only: **Add a permission** > **APIs my organization uses** > **WindowsDefenderATP**, and add this **Application** permission:
+
+| Permission | Used for |
+|---|---|
+| `Machine.Read.All` | MAC, IP and other details from Defender |
+
+5. Click **Grant admin consent**.
 
 ### 2. Start the app
 
@@ -66,6 +74,7 @@ If Windows blocks the downloaded script, review it and then run `Unblock-File .\
 
 3. Upload the `.cer` file to your app registration under **Certificates & secrets** > **Certificates**. (A tenant policy may restrict maximum validity; see [Configure restrictions on how applications can be configured](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-app-management-policies).)
 4. Click **Authenticate**. Settings are saved automatically.
+5. Optional: under **Inventory**, tick **Inventory devices managed by MDE**.
 
 ## Usage
 
@@ -120,6 +129,7 @@ The adapter is chosen automatically. Windows chooses the route for the packets, 
 |---|---|---|
 | Devices per Graph batch | 10 (maximum) | Lower it only if Graph throttles the requests (HTTP 429) |
 | Limit inventory to Windows devices | On | |
+| Inventory devices managed by MDE | Off | Only devices listed in Intune are shown. Also fills in details that Intune does not have |
 | Check the connection automatically after startup | Off | |
 | Refresh inventory automatically after startup | Off | |
 
@@ -138,7 +148,9 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 |---|---|
 | Connection failed | Tenant and client ID, uploaded certificate, admin consent. A new certificate can take a few minutes to work. |
 | Primary user error 403 | `User.Read.All` added as **Application** permission with admin consent, then restart the app. |
-| A device is missing | It needs an Ethernet MAC in Intune. **Windows only** is enabled by default. |
+| A device is missing | It needs an Ethernet MAC in Intune or, with the MDE option, in Defender. **Windows only** is enabled by default. |
+| MDE device is missing | **Inventory devices managed by MDE** is ticked, and Defender has seen the device in the last 30 days. |
+| Defender data could not be read | `Machine.Read.All` under **WindowsDefenderATP** with admin consent. The log shows the reason. |
 | **Authenticate** stays active after clicking it | The connection test failed. Check the log. |
 | Device does not wake | BIOS and adapter settings, broadcast address, VLAN routing. |
 | No **WinRM** or **RDP** column, or no **Check** button | Enable the test under **Columns and device check**. |
@@ -149,7 +161,8 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 ## Limitations
 
 - Uses the Microsoft Graph `beta` endpoint, which can change without notice.
-- Intune provides at most one Ethernet MAC per device here, so docks, USB adapters and second network ports may be missing.
+- One Ethernet MAC is kept per device, so docks, USB adapters and second network ports may be missing.
+- Defender gives no adapter names, so its MAC can belong to a dock, USB or virtual adapter. Verify it if a device does not wake.
 - **Wired IP** is what Intune last recorded. It can be empty or out of date.
 - **Last logged-on user** is what Intune last recorded, not who is signed in now.
 - Waking over Ethernet only is supported; other connection types are not.
@@ -157,7 +170,7 @@ Files are stored per user in `%APPDATA%\IntuneWoLManager`:
 ## Security
 
 - Never commit private keys (`.pfx`, `.pem`), `settings.json` or `inventory.json`.
-- Grant only the two permissions listed above.
+- Grant only the permissions listed above, and `Machine.Read.All` only if you use the MDE option.
 - Restrict who can use the computer and account that hold the certificate.
 - Keep the private key non-exportable unless you need to move the certificate.
 
